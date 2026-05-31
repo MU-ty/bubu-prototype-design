@@ -28,6 +28,7 @@ export default defineConfig({
         sameScreen: resolve(rootDir, 'same-screen.html'),
         desktop: resolve(rootDir, 'desktop.html'),
         ballDemo: resolve(rootDir, 'demo.html'),
+        app: resolve(rootDir, 'app.html'),
       },
     },
   },

@@ -1,0 +1,21 @@
+// 悬浮球图标：沿用原悬浮球的手绘风 SVG（保持视觉风格一致），并补充新功能点图标。
+const SVGS = {
+  select: `<svg viewBox="0 0 64 64"><rect x="9" y="9" width="34" height="34" rx="2" fill="none" stroke="#2d4154" stroke-width="4" stroke-dasharray="7 5"/><path d="M25 20 L51 45 L38 45 L44 58 L36 61 L30 48 L21 56 Z" fill="#2b3d50" stroke="#fff" stroke-width="2"/></svg>`,
+  pen: `<svg viewBox="0 0 72 72"><defs><linearGradient id="bpen" x1="18" x2="55" y1="58" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#2a3f54"/><stop offset="1" stop-color="#5b7387"/></linearGradient></defs><path d="M12 49 L20 30 L45 14 L50 21 L25 38 Z" fill="#f7f8fa" stroke="#253241" stroke-width="2"/><path d="M43 14 L53 10 L57 18 L50 21 Z" fill="#2f455a"/><path d="M14 47 L18 56 L24 50 Z" fill="#1d2731"/></svg>`,
+  eraser: `<svg viewBox="0 0 64 64"><defs><linearGradient id="bera" x1="10" x2="54" y1="50" y2="16" gradientUnits="userSpaceOnUse"><stop stop-color="#24384b"/><stop offset="1" stop-color="#6d7e8e"/></linearGradient></defs><path d="M14 38 L36 16 Q39 13 42 16 L52 26 Q55 29 52 32 L31 53 Q29 55 26 55 L16 45 Q12 42 14 38 Z" fill="url(#bera)"/><path d="M35 17 L53 35 L43 45 L25 27 Z" fill="#eef2f5"/></svg>`,
+  screenshot: `<svg viewBox="0 0 64 64"><defs><linearGradient id="bcam" x1="10" x2="56" y1="53" y2="14" gradientUnits="userSpaceOnUse"><stop stop-color="#223548"/><stop offset="1" stop-color="#53687a"/></linearGradient></defs><path d="M18 20 H27 L30 15 H40 L43 20 H49 Q54 20 54 25 V48 Q54 53 49 53 H15 Q10 53 10 48 V25 Q10 20 15 20 Z" fill="url(#bcam)"/><circle cx="32" cy="37" r="11" fill="#f8fbfd"/><circle cx="32" cy="37" r="7" fill="#30465a"/><circle cx="49" cy="27" r="3" fill="#f8fbfd"/></svg>`,
+  more: `<svg viewBox="0 0 64 64"><circle cx="20" cy="32" r="5.5" fill="#2d4154"/><circle cx="32" cy="32" r="5.5" fill="#2d4154"/><circle cx="44" cy="32" r="5.5" fill="#2d4154"/></svg>`,
+  subject: `<svg viewBox="0 0 64 64"><path d="M13 25 V13 H25 M39 13 H51 V25 M51 39 V51 H39 M25 51 H13 V39" fill="none" stroke="#2d4154" stroke-width="5" stroke-linecap="round"/><path d="M32 20 V44 M20 32 H44" stroke="#2d4154" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="32" r="7" fill="#2d4154"/></svg>`,
+  undo: `<svg viewBox="0 0 64 64"><path d="M22 22 H40 Q53 22 53 35 Q53 48 40 48 H20" fill="none" stroke="#2d4154" stroke-width="6" stroke-linecap="round"/><path d="M27 12 L15 22 L27 32 Z" fill="#2d4154"/></svg>`,
+  // 笔种（GoodNotes 风格）
+  fountain: `<svg viewBox="0 0 72 72"><path d="M12 49 L20 30 L45 14 L50 21 L25 38 Z" fill="#eef1f4" stroke="#253241" stroke-width="2"/><path d="M43 14 L53 10 L57 18 L50 21 Z" fill="#2f455a"/><path d="M16 44 L20 56 L26 49 Z" fill="#1d2731"/></svg>`,
+  pencil: `<svg viewBox="0 0 72 72"><defs><linearGradient id="bpcl" x1="18" x2="55" y1="58" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#ffb42d"/><stop offset="1" stop-color="#ffcf6a"/></linearGradient></defs><path d="M17 57 L24 39 L47 12 L58 22 L31 47 Z" fill="url(#bpcl)"/><path d="M47 12 L53 6 L64 16 L58 22 Z" fill="#e8ecef"/><path d="M17 57 L21 47 L28 54 Z" fill="#1d2731"/></svg>`,
+  highlighter: `<svg viewBox="0 0 72 72"><path d="M18 52 L24 40 L46 18 L58 28 L37 50 L26 58 Z" fill="#ffe14d" stroke="#caa400" stroke-width="2"/><path d="M46 18 L52 11 L63 21 L58 28 Z" fill="#d9b400"/><path d="M18 52 L15 62 L26 58 Z" fill="#9a8200"/></svg>`,
+  marker: `<svg viewBox="0 0 72 72"><defs><linearGradient id="bmk" x1="22" x2="55" y1="58" y2="10" gradientUnits="userSpaceOnUse"><stop stop-color="#f7f9f9"/><stop offset="1" stop-color="#cfd6d9"/></linearGradient></defs><path d="M20 55 L25 43 L45 17 L58 27 L37 52 L26 59 Z" fill="url(#bmk)" stroke="#1c2730" stroke-width="2"/><path d="M45 17 L51 9 L65 20 L58 27 Z" fill="#111"/><path d="M20 55 L16 65 L26 59 Z" fill="#111"/></svg>`,
+  brush: `<svg viewBox="0 0 72 72"><path d="M40 16 C34 31 32 39 22 49 C15 56 17 62 28 55 C39 48 42 42 46 27 Z" fill="#17212b"/><path d="M45 13 L53 17 L46 31 L38 27 Z" fill="#344558"/><path d="M13 62 C22 47 35 46 31 59" fill="none" stroke="#101820" stroke-width="5" stroke-linecap="round"/></svg>`,
+}
+
+export default function BallIcon({ name, className = 'wbf-icon' }) {
+  const svg = SVGS[name] || SVGS.more
+  return <span className={className} aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
+}
