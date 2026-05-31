@@ -12,7 +12,22 @@ const PEN_SIZES = [2, 4, 8, 14]
 const BOARD_SAVED_KEY = 'bubu.wb.board.saved.v1'
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 const blankPage = () => ({ id: uid(), strokes: [], cleared: [], work: null })
-const pointsToPath = (pts) => (pts.length ? 'M ' + pts.map((p) => `${p.x} ${p.y}`).join(' L ') : '')
+const isPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y)
+const strokePoints = (stroke) => (
+  Array.isArray(stroke?.points) ? stroke.points.filter(isPoint) : []
+)
+const cloneStroke = (stroke) => {
+  const points = strokePoints(stroke).map((p) => ({ x: p.x, y: p.y }))
+  return points.length ? { ...stroke, points } : null
+}
+const drawableStrokes = (strokes) => (
+  Array.isArray(strokes) ? strokes.filter((stroke) => strokePoints(stroke).length) : []
+)
+const cloneStrokes = (strokes) => drawableStrokes(strokes).map(cloneStroke).filter(Boolean)
+const pointsToPath = (pts) => {
+  const points = Array.isArray(pts) ? pts.filter(isPoint) : []
+  return points.length ? 'M ' + points.map((p) => `${p.x} ${p.y}`).join(' L ') : ''
+}
 
 export default function Whiteboard({ onBack }) {
   const cls = getActiveClass()
@@ -53,11 +68,14 @@ export default function Whiteboard({ onBack }) {
     return { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top) }
   }
   function down(e) {
-    e.currentTarget.setPointerCapture(e.pointerId)
+    e.currentTarget.setPointerCapture?.(e.pointerId)
     const p = pt(e)
     if (tool === 'pen') {
-      drawing.current = { id: uid(), color, width: size, points: [p] }
-      patchPage((pg) => ({ strokes: [...pg.strokes, drawing.current] }))
+      const nextStroke = { id: uid(), color, width: size, points: [p] }
+      drawing.current = nextStroke
+      const frozenStroke = cloneStroke(nextStroke)
+      if (!frozenStroke) return
+      patchPage((pg) => ({ strokes: [...drawableStrokes(pg.strokes), frozenStroke] }))
     } else {
       eraseAt(p)
       drawing.current = { erasing: true }
@@ -67,29 +85,41 @@ export default function Whiteboard({ onBack }) {
     if (!drawing.current) return
     const p = pt(e)
     if (drawing.current.erasing) { eraseAt(p); return }
-    drawing.current.points.push(p)
-    patchPage((pg) => ({ strokes: [...pg.strokes.slice(0, -1), { ...drawing.current }] }))
+    const nextStroke = { ...drawing.current, points: [...strokePoints(drawing.current), p] }
+    drawing.current = nextStroke
+    const frozenStroke = cloneStroke(nextStroke)
+    if (!frozenStroke) return
+    patchPage((pg) => ({ strokes: [...drawableStrokes(pg.strokes).slice(0, -1), frozenStroke] }))
   }
   function up() { drawing.current = null }
 
   function eraseAt(p) {
     const R = 16
     patchPage((pg) => ({
-      strokes: pg.strokes.filter((s) => !s.points.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < R + s.width)),
+      strokes: drawableStrokes(pg.strokes).filter((s) => {
+        const width = Number.isFinite(Number(s.width)) ? Number(s.width) : size
+        return !strokePoints(s).some((q) => Math.hypot(q.x - p.x, q.y - p.y) < R + width)
+      }),
     }))
   }
 
   // ---- 页管理 ----
   function addPage() { setPages((ps) => [...ps.slice(0, index + 1), blankPage(), ...ps.slice(index + 1)]); setIndex(index + 1) }
   function duplicatePage() {
-    const copy = { ...page, id: uid(), strokes: page.strokes.map((s) => ({ ...s })), cleared: [] }
+    const copy = { ...page, id: uid(), strokes: cloneStrokes(page.strokes), cleared: [] }
     setPages((ps) => [...ps.slice(0, index + 1), copy, ...ps.slice(index + 1)]); setIndex(index + 1)
   }
-  function clearPage() { patchPage((pg) => ({ cleared: [...pg.cleared, pg.strokes], strokes: [] })); flash('已清屏，可恢复') }
-  function restoreClear() {
-    patchPage((pg) => (pg.cleared.length ? { strokes: pg.cleared[pg.cleared.length - 1], cleared: pg.cleared.slice(0, -1) } : pg))
+  function clearPage() {
+    patchPage((pg) => ({ cleared: [...(Array.isArray(pg.cleared) ? pg.cleared : []), cloneStrokes(pg.strokes)], strokes: [] }))
+    flash('已清屏，可恢复')
   }
-  function undo() { patchPage((pg) => ({ strokes: pg.strokes.slice(0, -1) })) }
+  function restoreClear() {
+    patchPage((pg) => {
+      const cleared = Array.isArray(pg.cleared) ? pg.cleared : []
+      return cleared.length ? { strokes: cloneStrokes(cleared[cleared.length - 1]), cleared: cleared.slice(0, -1) } : pg
+    })
+  }
+  function undo() { patchPage((pg) => ({ strokes: drawableStrokes(pg.strokes).slice(0, -1) })) }
   function go(d) { setIndex((i) => Math.min(pages.length - 1, Math.max(0, i + d))) }
 
   function insertStudentWork(work) {
@@ -98,7 +128,7 @@ export default function Whiteboard({ onBack }) {
     setPicker(false); flash(`已插入 ${work.studentName} 的作品`)
   }
   function savePage() {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim.w} ${dim.h}"><rect width="100%" height="100%" fill="#fff"/>${page.strokes
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim.w} ${dim.h}"><rect width="100%" height="100%" fill="#fff"/>${drawableStrokes(page.strokes)
       .map((s) => `<path d="${pointsToPath(s.points)}" stroke="${s.color}" stroke-width="${s.width}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`)
       .join('')}</svg>`
     const entry = { id: uid(), time: new Date().toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit', month: 'numeric', day: 'numeric' }), svg, w: dim.w, h: dim.h }
@@ -169,8 +199,8 @@ export default function Whiteboard({ onBack }) {
               onPointerUp={up}
               onPointerCancel={up}
             >
-              {page.strokes.map((s) => (
-                <path key={s.id} d={pointsToPath(s.points)} stroke={s.color} strokeWidth={s.width} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              {drawableStrokes(page.strokes).map((s, i) => (
+                <path key={s.id || `stroke-${i}`} d={pointsToPath(s.points)} stroke={s.color} strokeWidth={s.width} fill="none" strokeLinecap="round" strokeLinejoin="round" />
               ))}
             </svg>
           </div>
@@ -183,8 +213,8 @@ export default function Whiteboard({ onBack }) {
               <button key={p.id} className={`wb-thumb${i === index ? ' is-active' : ''}`} onClick={() => setIndex(i)}>
                 <svg viewBox={`0 0 ${dim.w} ${dim.h}`} preserveAspectRatio="xMidYMid meet">
                   <rect width={dim.w} height={dim.h} fill="#fff" />
-                  {p.strokes.map((s) => (
-                    <path key={s.id} d={pointsToPath(s.points)} stroke={s.color} strokeWidth={s.width} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                  {drawableStrokes(p.strokes).map((s, j) => (
+                    <path key={s.id || `${p.id}-${j}`} d={pointsToPath(s.points)} stroke={s.color} strokeWidth={s.width} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                   ))}
                 </svg>
                 <span className="wb-thumb__no">{i + 1}</span>

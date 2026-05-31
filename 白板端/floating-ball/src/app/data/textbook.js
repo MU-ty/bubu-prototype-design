@@ -1,66 +1,104 @@
-// 电子课本内容（mock）：人教版五上 · 第 3 单元 小数除法。
-// 放映机制对齐学生端（逐页翻阅）；白板端额外提供同步/批注/跟随控制。
-export const TEXTBOOK_META = { press: '人教版', grade: '五年级上册', subject: '数学', unit: '第 3 单元 · 小数除法' }
+import textbookManifest from './textbook-manifest.json'
 
-export const TEXTBOOK_PAGES = [
-  {
-    no: 24,
-    header: '3 小数除法',
-    title: '除数是整数的小数除法',
-    body: [
-      '王鹏坚持晨练，他计划 4 周跑步 22.4 km，平均每周跑多少千米？',
-      '列式：22.4 ÷ 4，按整数除法的方法去除，商的小数点要和被除数的小数点对齐。',
-    ],
-    example: { label: '例 1', content: '22.4 ÷ 4 = 5.6（km）', note: '验算：5.6 × 4 = 22.4' },
-  },
-  {
-    no: 25,
-    header: '3 小数除法',
-    title: '商的小数点对齐',
-    body: [
-      '计算 28.5 ÷ 5、9.6 ÷ 8，注意整数部分不够除时，商的整数部分写 0。',
-      '想一想：除到被除数的末尾仍有余数，怎么办？',
-    ],
-    example: { label: '做一做', content: '28.5 ÷ 5 = 5.7    9.6 ÷ 8 = 1.2', note: '不够商 1 时，要在商里写 0 占位。' },
-  },
-  {
-    no: 28,
-    header: '3 小数除法',
-    title: '一个数除以小数',
-    body: [
-      '奶奶编“中国结”，每个用 0.85 m 丝绳，7.65 m 可以编几个？',
-      '列式 7.65 ÷ 0.85。把除数转化成整数：除数和被除数同时扩大 100 倍。',
-    ],
-    example: { label: '例 4', content: '7.65 ÷ 0.85 = 765 ÷ 85 = 9（个）', note: '依据“商不变的规律”转化。' },
-  },
-  {
-    no: 29,
-    header: '3 小数除法',
-    title: '除数的小数点移动',
-    body: [
-      '除数是小数时，先看除数有几位小数，就把被除数的小数点向右移动几位。',
-      '位数不够时，用 0 补足。',
-    ],
-    example: { label: '做一做', content: '12.6 ÷ 0.28 = 1260 ÷ 28 = 45', note: '被除数 12.6 → 1260，补一个 0。' },
-  },
-  {
-    no: 32,
-    header: '3 小数除法',
-    title: '商的近似数',
-    body: [
-      '王鹏平均每分钟打字 19.4 个，照这样计算，他打 1 分钟约打多少个字（得数保留整数）？',
-      '除到要保留的位数的下一位，再用“四舍五入”法取值。',
-    ],
-    example: { label: '例 6', content: '19.4 ÷ 12 ≈ 1.6（保留一位小数）', note: '除到百分位，再四舍五入。' },
-  },
-  {
-    no: 33,
-    header: '3 小数除法',
-    title: '循环小数',
-    body: [
-      '计算 1 ÷ 3、58.6 ÷ 11，观察商的特点。',
-      '一个数的小数部分，从某一位起，一个数字或几个数字依次不断重复出现，这样的小数叫循环小数。',
-    ],
-    example: { label: '认一认', content: '1 ÷ 3 = 0.333… = 0.3̇', note: '在循环节的数字上方点圆点表示。' },
-  },
+export const SUBJECT_COLORS = {
+  语文: '#e65a3a',
+  数学: '#2c6bff',
+  英语: '#23c06b',
+  科学: '#36b5c0',
+  道德与法治: '#9d5af5',
+  美术: '#f5943a',
+  音乐: '#e54d70',
+  信息科技: '#0f8b8d',
+}
+
+const STUDENT_ASSET_ROOT = /^assets\/images\//
+
+function toPublicAssetPath(path) {
+  return `textbook_assets/${String(path || '').replace(STUDENT_ASSET_ROOT, '')}`
+}
+
+function pageAssetPath(pattern, index) {
+  return toPublicAssetPath(pattern).replace('###', String(index + 1).padStart(3, '0'))
+}
+
+function displayName(book) {
+  const edition = book.edition && book.edition !== '2024版' ? `（${book.edition}）` : ''
+  return `${book.subject}${edition} ${book.grade}年级${book.semester}`
+}
+
+function hydrateBook(book) {
+  const pageCount = Number(book.pageCount) || 0
+  const bodyStartPageIndex = Number(book.bodyStartPageIndex) || 0
+  const bodyPageCount = Number(book.bodyPageCount) || Math.max(pageCount - bodyStartPageIndex, pageCount)
+
+  return {
+    ...book,
+    pageCount,
+    bodyStartPageIndex,
+    bodyPageCount,
+    coverPageIndex: Number(book.coverPageIndex) || 0,
+    color: SUBJECT_COLORS[book.subject] || '#2c6bff',
+    displayName: displayName(book),
+    shortName: `${book.subject} ${book.grade}年级${book.semester}`,
+    coverAsset: toPublicAssetPath(book.cover),
+    pageAssets: Array.from({ length: pageCount }, (_, index) => pageAssetPath(book.pagePattern, index)),
+  }
+}
+
+export const TEXTBOOK_CATALOG = textbookManifest.map(hydrateBook)
+
+export const TEXTBOOK_META = {
+  press: '学生端真实教材库',
+  grade: '五年级',
+  subject: '全科',
+  unit: `已接入 ${TEXTBOOK_CATALOG.length} 本真实教材`,
+}
+
+export const TEXTBOOK_SUBJECTS = [
+  '全部',
+  ...TEXTBOOK_CATALOG.reduce((subjects, book) => (
+    subjects.includes(book.subject) ? subjects : [...subjects, book.subject]
+  ), []),
 ]
+
+export const RECENT_READING = {
+  textbookId: 'g5-up-shuxue',
+  bodyPage: 45,
+}
+
+export function assetUrl(assetPath) {
+  if (!assetPath) return ''
+  return `${import.meta.env.BASE_URL || './'}${assetPath}`
+}
+
+export function getTextbooksBySubject(subject) {
+  if (!subject || subject === '全部') return TEXTBOOK_CATALOG
+  return TEXTBOOK_CATALOG.filter((book) => book.subject === subject)
+}
+
+export function pageDisplayLabel(book, pageIndex, compact = false) {
+  if (!book || pageIndex < 0 || pageIndex >= book.pageCount) {
+    return compact ? '-' : '未导入'
+  }
+
+  const bodyPage = pageIndex - book.bodyStartPageIndex + 1
+  if (bodyPage >= 1) return compact ? `${bodyPage}` : `第 ${bodyPage} 页`
+  if (pageIndex === book.coverPageIndex) return '封面'
+  if (bodyPage === 0) return compact ? '正文前' : '正文前页'
+  return compact ? `前${pageIndex + 1}` : `前置页 ${pageIndex + 1}`
+}
+
+export function pageRangeLabel(book, pageIndexes) {
+  if (!book || !pageIndexes.length) return '0 / 0'
+  const labels = pageIndexes.map((page) => pageDisplayLabel(book, page, true))
+  const range = labels.length === 1 ? labels[0] : `${labels[0]}-${labels[labels.length - 1]}`
+  return `${range} / 正文 ${book.bodyPageCount} 页`
+}
+
+export function initialPageForBook(book) {
+  if (!book) return 0
+  if (book.id === RECENT_READING.textbookId) {
+    return Math.min(book.pageCount - 1, book.bodyStartPageIndex + RECENT_READING.bodyPage - 1)
+  }
+  return Math.min(book.pageCount - 1, Math.max(0, book.bodyStartPageIndex))
+}

@@ -14,7 +14,7 @@ import Home from './app/pages/Home.jsx'
 import Account from './app/pages/Account.jsx'
 import CloudSpace from './app/pages/CloudSpace.jsx'
 import Textbook from './app/pages/Textbook.jsx'
-import Classroom from './app/pages/Classroom.jsx'
+import { ClassroomControlPanel } from './app/pages/Classroom.jsx'
 import Whiteboard from './app/pages/Whiteboard.jsx'
 import Split from './app/pages/Split.jsx'
 import EndClass from './app/pages/EndClass.jsx'
@@ -31,7 +31,6 @@ const VIEW_COMPONENTS = {
   account: Account,
   cloud: CloudSpace,
   textbook: Textbook,
-  classroom: Classroom,
   whiteboard: Whiteboard,
   split: Split,
   endclass: EndClass,
@@ -127,6 +126,7 @@ function WhiteboardApp() {
   const [actions, setActions] = useState(() => cloneDefaults())
   const [account, setAccount] = useState(() => getCurrentAccount())
   const [view, setView] = useState(null) // null=主页
+  const [classroomOpen, setClassroomOpen] = useState(false)
   const [launcherOpen, setLauncherOpen] = useState(false)
   const initialLayout = useMemo(() => getInitialLayout(), [])
 
@@ -134,16 +134,25 @@ function WhiteboardApp() {
 
   const items = useMemo(() => withAccount(actions, account), [actions, account])
   // 条形高亮跟随当前视图（主页对应 home）
-  const activeId = view === null ? 'home' : view
+  const activeId = classroomOpen ? 'classroom' : view === null ? 'home' : view
 
   function openView(next) {
     setLauncherOpen(false)
+    if (next === 'classroom') {
+      setClassroomOpen(true)
+      return
+    }
     setView(next)
   }
 
   function handleAction(item) {
     if (item.id === 'more') {
       setLauncherOpen((v) => !v)
+      return
+    }
+    if (item.id === 'classroom') {
+      setLauncherOpen(false)
+      setClassroomOpen((value) => !value)
       return
     }
     if (item.id in ACTION_VIEW) openView(ACTION_VIEW[item.id])
@@ -165,6 +174,8 @@ function WhiteboardApp() {
         initialLayout={initialLayout}
         storageKey={desktopStripStorageKey}
       />
+
+      {classroomOpen && <ClassroomControlPanel onClose={() => setClassroomOpen(false)} />}
 
       {launcherOpen && <Launcher onPick={openView} onClose={() => setLauncherOpen(false)} />}
     </div>
