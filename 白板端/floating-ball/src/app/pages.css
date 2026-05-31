@@ -1168,7 +1168,6 @@
   flex-direction: column;
   overflow: hidden;
   color: #fff;
-  border-radius: 14px;
   background:
     radial-gradient(circle at 20% 25%, rgba(120, 180, 255, 0.45), transparent 36%),
     radial-gradient(circle at 82% 70%, rgba(80, 120, 220, 0.4), transparent 42%),

@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
 import {
   Wifi, Mic, Tv, Volume2, Check, AlertTriangle, Users, CalendarClock,
-  ChevronRight, Image, Presentation, BookOpen, MonitorSmartphone, PenSquare, Columns2, Pin,
+  Presentation, BookOpen, MonitorSmartphone, PenSquare, Columns2, Pin,
 } from 'lucide-react'
-import { TrafficLights } from '../components/MacWindow.jsx'
+import { WinControls } from '../components/AppView.jsx'
 import Avatar from '../components/Avatar.jsx'
 import {
   getCurrentAccount, getActiveClass, attendanceOf, getStudents,
   getCurrentPeriod, getNextPeriod, getDeviceStatus, getMessages, getSchedule,
 } from '../data/session.js'
 
-const bridge = typeof window !== 'undefined' ? window.whiteboard : undefined
 const DEVICE_ICON = { network: Wifi, mic: Mic, projector: Tv, speaker: Volume2 }
 const DOCK = [
   { id: 'cloud', label: '云空间', icon: Presentation },
@@ -20,7 +19,7 @@ const DOCK = [
   { id: 'split', label: '分屏', icon: Columns2 },
 ]
 
-export default function Home() {
+export default function Home({ onOpen }) {
   const account = getCurrentAccount()
   const cls = getActiveClass()
   const att = attendanceOf(cls.id)
@@ -34,22 +33,13 @@ export default function Home() {
   const classMatches = period ? period.class === cls.name : true
 
   const [clock, setClock] = useState(() => new Date())
-  const [toast, setToast] = useState('')
   useEffect(() => {
     const t = setInterval(() => setClock(new Date()), 1000)
     return () => clearInterval(t)
   }, [])
 
-  function flash(msg) { setToast(msg); window.clearTimeout(flash._t); flash._t = window.setTimeout(() => setToast(''), 2000) }
   const hh = String(clock.getHours()).padStart(2, '0')
   const mm = String(clock.getMinutes()).padStart(2, '0')
-
-  async function applyWallpaper() {
-    const url = makeWallpaper()
-    if (!bridge?.setWallpaper) { flash('壁纸设置仅在 Electron 中可用'); return }
-    const res = await bridge.setWallpaper(url)
-    flash(res?.ok ? '已设为 Windows 桌面壁纸' : '设置壁纸失败：' + (res?.reason || ''))
-  }
 
   const checks = [
     { id: 'class', label: '班级核对', value: cls.name, ok: classMatches, hint: classMatches ? '与课表一致' : '与课表不一致' },
@@ -62,11 +52,11 @@ export default function Home() {
   return (
     <div className="home-desktop">
       <div className="home-menubar">
-        <TrafficLights />
         <span className="home-brand">步步数字课堂 · 白板端</span>
         <span className="spacer" />
         {account && <span className="home-acc"><Avatar account={account} size={22} /> {account.name}</span>}
         <span className="home-clock-mini mono">{hh}:{mm}</span>
+        <WinControls />
       </div>
 
       <div className="home-body">
@@ -158,22 +148,15 @@ export default function Home() {
         </div>
       </div>
 
-      {/* 底部 Dock：打开各子页面 + 设壁纸 */}
+      {/* 底部 Dock：打开各应用内视图 */}
       <div className="home-dock">
         {DOCK.map((d) => (
-          <button key={d.id} className="dock-item" onClick={() => bridge?.openWindow(d.id)} title={d.label}>
+          <button key={d.id} className="dock-item" onClick={() => onOpen?.(d.id)} title={d.label}>
             <d.icon size={26} />
             <span>{d.label}</span>
           </button>
         ))}
-        <span className="dock-sep" />
-        <button className="dock-item" onClick={applyWallpaper} title="设为 Windows 桌面壁纸">
-          <Image size={26} />
-          <span>设壁纸</span>
-        </button>
       </div>
-
-      <div className={`toast${toast ? ' is-visible' : ''}`}>{toast}</div>
     </div>
   )
 }
@@ -187,31 +170,4 @@ function AttRing({ rate }) {
       <circle cx="32" cy="32" r={r} className="att-ring__fg" strokeDasharray={c} strokeDashoffset={c * (1 - rate / 100)} />
     </svg>
   )
-}
-
-// 生成与主页一致的渐变壁纸（canvas → dataURL）
-function makeWallpaper() {
-  const w = window.screen?.width || 1920
-  const h = window.screen?.height || 1080
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  const ctx = c.getContext('2d')
-  const g = ctx.createLinearGradient(0, 0, w, h)
-  g.addColorStop(0, '#10243f')
-  g.addColorStop(0.45, '#1e4e8c')
-  g.addColorStop(1, '#3f7fd6')
-  ctx.fillStyle = g
-  ctx.fillRect(0, 0, w, h)
-  const blob = (x, y, rad, col) => {
-    const rg = ctx.createRadialGradient(x, y, 0, x, y, rad)
-    rg.addColorStop(0, col)
-    rg.addColorStop(1, 'rgba(0,0,0,0)')
-    ctx.fillStyle = rg
-    ctx.fillRect(0, 0, w, h)
-  }
-  blob(w * 0.2, h * 0.25, w * 0.34, 'rgba(120,180,255,0.45)')
-  blob(w * 0.82, h * 0.7, w * 0.4, 'rgba(80,120,220,0.4)')
-  blob(w * 0.6, h * 0.1, w * 0.3, 'rgba(180,210,255,0.25)')
-  return c.toDataURL('image/png')
 }

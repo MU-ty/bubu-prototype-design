@@ -3,7 +3,7 @@ import {
   Pen, Eraser, Undo2, Trash2, RotateCcw, Plus, Copy, ChevronLeft, ChevronRight,
   Save, Images, X,
 } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 import { getActiveClass, getStudents } from '../data/session.js'
 import { load, save } from '../lib/bus.js'
 
@@ -14,7 +14,7 @@ const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice
 const blankPage = () => ({ id: uid(), strokes: [], cleared: [], work: null })
 const pointsToPath = (pts) => (pts.length ? 'M ' + pts.map((p) => `${p.x} ${p.y}`).join(' L ') : '')
 
-export default function Whiteboard() {
+export default function Whiteboard({ onBack }) {
   const cls = getActiveClass()
   const [pages, setPages] = useState(() => [blankPage()])
   const [index, setIndex] = useState(0)
@@ -107,9 +107,10 @@ export default function Whiteboard() {
   }
 
   return (
-    <MacWindow
+    <AppView
       title="白板"
       kicker={`${cls.name} · 第 ${index + 1}/${pages.length} 页`}
+      onBack={onBack}
       toolbar={
         <div className="row" style={{ gap: 8 }}>
           <button className="btn" onClick={savePage}><Save size={15} /> 保存本页</button>
@@ -197,7 +198,7 @@ export default function Whiteboard() {
 
       {picker && <StudentWorkPicker cls={cls} onPick={insertStudentWork} onClose={() => setPicker(false)} />}
       <div className={`toast${toast ? ' is-visible' : ''}`}>{toast}</div>
-    </MacWindow>
+    </AppView>
   )
 }
 

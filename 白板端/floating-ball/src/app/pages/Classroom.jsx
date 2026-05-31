@@ -3,7 +3,7 @@ import {
   MonitorUp, MonitorDown, Lock, Unlock, Vote, Users, Bell, MailCheck,
   ShieldCheck, Layers, User, Hand, Check, X, Play, Square, Crown, RefreshCw,
 } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 import { getActiveClass, getStudents, attendanceOf, getMessages } from '../data/session.js'
 import { emit } from '../lib/bus.js'
 
@@ -19,7 +19,7 @@ function Toggle({ on, onClick }) {
   return <button className={`switch${on ? ' is-on' : ''}`} type="button" role="switch" aria-checked={on} onClick={onClick} />
 }
 
-export default function Classroom() {
+export default function Classroom({ onBack }) {
   const cls = getActiveClass()
   const students = useMemo(() => getStudents(cls.id), [cls.id])
   const att = attendanceOf(cls.id)
@@ -101,9 +101,10 @@ export default function Classroom() {
   const activeCasterName = students.find((s) => s.id === activeCaster)?.name
 
   return (
-    <MacWindow
+    <AppView
       title="课堂控制"
       kicker={`${cls.name} · 在线 ${att.online}/${att.total}`}
+      onBack={onBack}
       toolbar={
         <button className={`btn ${locked ? 'btn--danger' : 'btn--accent'}`} type="button" onClick={toggleLock}>
           {locked ? <Lock size={15} /> : <Unlock size={15} />} {locked ? '解锁全班' : '锁屏全班'}
@@ -281,7 +282,7 @@ export default function Classroom() {
       </div>
 
       <div className={`toast${toast ? ' is-visible' : ''}`}>{toast}</div>
-    </MacWindow>
+    </AppView>
   )
 }
 

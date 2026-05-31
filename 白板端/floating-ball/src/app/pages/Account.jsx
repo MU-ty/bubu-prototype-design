@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { LogIn, UserPlus, Check, ChevronLeft, LogOut, GraduationCap } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 import Avatar from '../components/Avatar.jsx'
 import {
   isFirstUse,
@@ -12,9 +12,7 @@ import {
   logout,
 } from '../data/session.js'
 
-const bridge = typeof window !== 'undefined' ? window.whiteboard : undefined
-
-export default function Account() {
+export default function Account({ onBack }) {
   const firstUse = isFirstUse()
   const [mode, setMode] = useState(firstUse ? 'login' : 'switch') // login | switch
   const [account, setAccount] = useState('')
@@ -27,7 +25,7 @@ export default function Account() {
 
   function finishAndClose(msg) {
     setDone(msg)
-    setTimeout(() => bridge?.closeWindow(), 700)
+    setTimeout(() => onBack?.(), 700)
   }
 
   function handleLogin(e) {
@@ -47,7 +45,7 @@ export default function Account() {
   }
 
   return (
-    <MacWindow title={mode === 'login' ? '登录教师账号' : '切换教师账号'} kicker="步步白板">
+    <AppView title={mode === 'login' ? '登录教师账号' : '切换教师账号'} kicker="步步白板" onBack={onBack}>
       <div className="account-wrap">
         <div className="account-brand">
           <span className="account-logo">
@@ -147,6 +145,6 @@ export default function Account() {
           </div>
         )}
       </div>
-    </MacWindow>
+    </AppView>
   )
 }

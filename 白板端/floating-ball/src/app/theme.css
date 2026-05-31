@@ -684,3 +684,213 @@ textarea.input {
   color: var(--mac-muted);
   background: var(--mac-fill);
 }
+
+/* ============================================================
+   单窗口容器架构（Windows 教室一体机）
+   - 整个白板端运行在一个全屏容器里：主页(壁纸) + 应用内视图 + 悬浮层
+   - 视图外壳采用 Windows 风格标题栏（替代 macOS 交通灯）
+   ============================================================ */
+html,
+body,
+#desktop-strip-root {
+  height: 100%;
+}
+
+body.wb-app-body {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--mac-font);
+  color: var(--mac-text);
+  background: #0c1d36;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  user-select: none;
+}
+
+/* 容器根：主页在底层，视图与悬浮层叠加其上 */
+.wb-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* 应用内视图宿主：铺满容器，盖住主页；墨迹层(z=4)与悬浮球(z=30)始终浮在其上 */
+.wb-view-host {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+}
+
+/* ---------------- Windows 风格视图外壳 ---------------- */
+.win-view {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(155deg, var(--mac-bg-grad-a), var(--mac-bg-grad-b));
+}
+
+.win-titlebar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  height: 50px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 6px 0 12px;
+  border-bottom: 0.5px solid var(--mac-line);
+  background: var(--mac-panel);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-app-region: drag;
+}
+
+.win-titlebar button,
+.win-titlebar .seg,
+.win-titlebar .input,
+.win-back,
+.win-controls {
+  -webkit-app-region: no-drag;
+}
+
+.win-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.win-title__kicker {
+  font-size: 12px;
+  color: var(--mac-muted);
+}
+.win-title__name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--mac-text);
+}
+
+.win-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--mac-fill);
+  color: var(--mac-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.win-back:hover {
+  background: var(--mac-accent);
+  color: #fff;
+}
+.win-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+.win-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+}
+.win-ctl {
+  display: grid;
+  width: 48px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mac-text-2);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.win-ctl svg {
+  width: 17px;
+  height: 17px;
+}
+.win-ctl:hover {
+  background: var(--mac-fill-strong);
+}
+.win-ctl--close:hover {
+  background: #e81123;
+  color: #fff;
+}
+
+/* ---------------- 应用抽屉（条形「更多」启动器，触摸友好）---------------- */
+.wb-launcher {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 14, 28, 0.5);
+  backdrop-filter: blur(8px);
+  animation: fade-in 160ms ease both;
+}
+.wb-launcher__panel {
+  width: min(780px, calc(100vw - 64px));
+  padding: 26px 28px 30px;
+  border-radius: 24px;
+  background: var(--mac-panel-solid);
+  border: 0.5px solid var(--mac-line);
+  box-shadow: var(--mac-shadow);
+  animation: sheet-in 220ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+.wb-launcher__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wb-launcher__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+}
+.wb-launch-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 10px;
+  border: 0.5px solid var(--mac-line);
+  border-radius: 18px;
+  background: var(--mac-card);
+  color: var(--mac-text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.wb-launch-tile:hover {
+  transform: translateY(-4px);
+  border-color: var(--mac-accent);
+  background: var(--mac-accent-soft);
+}
+.wb-launch-tile__icon {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  border-radius: 17px;
+  background: var(--mac-accent-soft);
+  color: var(--mac-accent-strong);
+}
+.wb-launch-tile__icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+@media (max-width: 900px) {
+  .wb-launcher__grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

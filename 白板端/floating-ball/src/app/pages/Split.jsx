@@ -3,7 +3,7 @@ import {
   Square, Columns2, Columns3, Grid2x2, ArrowLeftRight, Presentation, BookOpen,
   PenSquare, MonitorSmartphone, Camera, Plus, X,
 } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 
 const LAYOUTS = [
   { id: '1', label: '单屏', icon: Square, count: 1 },
@@ -20,7 +20,7 @@ const SOURCES = [
 ]
 const sourceOf = (k) => SOURCES.find((s) => s.key === k)
 
-export default function Split() {
+export default function Split({ onBack }) {
   const [layout, setLayout] = useState('2')
   const [panes, setPanes] = useState(['courseware', 'whiteboard', null, null])
   const [ratio, setRatio] = useState(50)
@@ -48,9 +48,10 @@ export default function Split() {
   }
 
   return (
-    <MacWindow
+    <AppView
       title="分屏"
       kicker="触摸友好 · 同屏对比"
+      onBack={onBack}
       toolbar={
         <div className="row" style={{ gap: 8 }}>
           {layout === '2' && <button className="btn" onClick={swap}><ArrowLeftRight size={15} /> 交换</button>}
@@ -108,7 +109,7 @@ export default function Split() {
           </div>
         </div>
       )}
-    </MacWindow>
+    </AppView>
   )
 }
 

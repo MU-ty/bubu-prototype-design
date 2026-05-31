@@ -7,10 +7,6 @@ import { PEN_TYPES } from './ballConfig.jsx'
 import { getActiveClass, getStudents } from '../app/data/session.js'
 
 const LAYOUT_KEY = 'bubu-whiteboard-floating-ball-desktop'
-const bridge = typeof window !== 'undefined' ? window.whiteboard : undefined
-
-// 空闲态下仍可点击的元素（其余区域鼠标穿透到桌面/其它窗口）
-const INTERACTIVE = '.floating-strip-host, .wbf-shell, .wbf-pop, .subj-win, .ov-modebar, .toast, [data-interactive]'
 
 function defaultLayout() {
   const scale = 0.66
@@ -49,24 +45,8 @@ export default function OverlayApp() {
   // 持久化布局
   useEffect(() => { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)) } catch { /* noop */ } }, [layout])
 
-  // 鼠标穿透：捕获态（笔/擦/选择/截图/布局模式）全程可交互；空闲态按命中元素判断
-  const captureActive = sel.tool === 'pen' || sel.tool === 'eraser' || layoutMode !== 'none' ||
-    (flow && (flow.type === 'select' || flow.type === 'screenshot'))
-  useEffect(() => {
-    if (!bridge) return undefined
-    if (captureActive) { bridge.setMousePassthrough(false); return undefined }
-    const onMove = (e) => {
-      const hit = e.target?.closest?.(INTERACTIVE)
-      bridge.setMousePassthrough(!hit)
-    }
-    window.addEventListener('pointermove', onMove, true)
-    window.addEventListener('mousemove', onMove, true)
-    bridge.setMousePassthrough(true)
-    return () => {
-      window.removeEventListener('pointermove', onMove, true)
-      window.removeEventListener('mousemove', onMove, true)
-    }
-  }, [captureActive, flow])
+  // 单窗口容器架构下不再需要 OS 级鼠标穿透：墨迹层未激活时 pointer-events:none，
+  // 点击自然落到下方的视图/主页；悬浮球、条形、各 flow 用各自的 pointer-events 控制。
 
   const onCommand = useCallback((type, payload = {}) => {
     switch (type) {

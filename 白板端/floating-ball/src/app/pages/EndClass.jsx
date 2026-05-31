@@ -2,11 +2,9 @@ import { useState } from 'react'
 import {
   Save, MonitorX, ShieldX, CloudUpload, AlertTriangle, Check, Loader, PartyPopper, X,
 } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 import { getActiveClass, getCurrentPeriod } from '../data/session.js'
 import { emit } from '../lib/bus.js'
-
-const bridge = typeof window !== 'undefined' ? window.whiteboard : undefined
 
 const INITIAL = [
   { id: 'board', icon: Save, title: '保存板书', desc: '本节共 3 页板书，2 页未保存', cta: '保存全部', event: 'endclass:save-board' },
@@ -15,7 +13,7 @@ const INITIAL = [
   { id: 'sync', icon: CloudUpload, title: '同步课堂记录', desc: '板书 / 投票 / 点名 / 讲评 上传云端', cta: '同步', event: 'endclass:sync-records', async: true },
 ]
 
-export default function EndClass() {
+export default function EndClass({ onBack }) {
   const cls = getActiveClass()
   const period = getCurrentPeriod()
   const [steps, setSteps] = useState(() => INITIAL.map((s) => ({ ...s, status: 'pending' })))
@@ -40,11 +38,11 @@ export default function EndClass() {
   function finalize() {
     emit('class:end', { classId: cls.id, forced: !allDone })
     setFinished(true)
-    setTimeout(() => bridge?.closeWindow(), 1400)
+    setTimeout(() => onBack?.(), 1400)
   }
 
   return (
-    <MacWindow title="下课" kicker={`${cls.name}`}>
+    <AppView title="下课" kicker={`${cls.name}`} onBack={onBack}>
       <div className="ec-wrap">
         {finished ? (
           <div className="ec-finish">
@@ -94,7 +92,7 @@ export default function EndClass() {
             )}
 
             <div className="ec-actions">
-              <button className="btn btn--lg" onClick={() => bridge?.closeWindow()}>取消</button>
+              <button className="btn btn--lg" onClick={() => onBack?.()}>取消</button>
               <button
                 className={`btn btn--lg ${allDone ? 'btn--accent' : 'btn--danger'}`}
                 onClick={finalize}
@@ -105,6 +103,6 @@ export default function EndClass() {
           </>
         )}
       </div>
-    </MacWindow>
+    </AppView>
   )
 }

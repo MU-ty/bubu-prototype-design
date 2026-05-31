@@ -3,7 +3,7 @@ import {
   ChevronLeft, ChevronRight, PencilLine, Undo2, Eraser, MonitorSmartphone,
   Users, Lock, Unlock, RefreshCw, Send,
 } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 import AnnotateSurface from '../components/AnnotateSurface.jsx'
 import { TEXTBOOK_PAGES, TEXTBOOK_META } from '../data/textbook.js'
 import { getActiveClass, attendanceOf } from '../data/session.js'
@@ -11,7 +11,7 @@ import { emit } from '../lib/bus.js'
 
 const PEN_COLORS = ['#ff453a', '#0a84ff', '#1d1d1f', '#34c759']
 
-export default function Textbook() {
+export default function Textbook({ onBack }) {
   const cls = getActiveClass()
   const att = attendanceOf(cls.id)
   const [page, setPage] = useState(2)
@@ -60,9 +60,10 @@ export default function Textbook() {
   }
 
   return (
-    <MacWindow
+    <AppView
       title="电子课本"
       kicker={`${TEXTBOOK_META.unit}`}
+      onBack={onBack}
       toolbar={
         <div className="row" style={{ gap: 8 }}>
           <button className="btn" type="button" onClick={toggleFollow}>
@@ -140,7 +141,7 @@ export default function Textbook() {
       </aside>
 
       <div className={`toast${toast ? ' is-visible' : ''}`}>{toast}</div>
-    </MacWindow>
+    </AppView>
   )
 }
 

@@ -9,9 +9,6 @@ const {
   shell,
 } = require('electron')
 const path = require('node:path')
-const fs = require('node:fs')
-const os = require('node:os')
-const { execFile } = require('node:child_process')
 
 const appUserData = path.join(app.getPath('appData'), 'BubuWhiteboardFloatingOverlay')
 app.setPath('userData', appUserData)
@@ -49,8 +46,9 @@ function createTrayIcon() {
 
 function showOverlay() {
   if (!overlayWindow) createOverlayWindow()
-  overlayWindow.showInactive()
-  overlayWindow.setAlwaysOnTop(true, 'screen-saver')
+  if (overlayWindow.isMinimized()) overlayWindow.restore()
+  overlayWindow.show()
+  overlayWindow.focus()
 }
 
 function hideOverlay() {
@@ -68,7 +66,7 @@ function toggleOverlay() {
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
     {
-      label: overlayWindow?.isVisible() ? '隐藏悬浮组件' : '显示悬浮组件',
+      label: overlayWindow?.isVisible() ? '隐藏白板端' : '显示白板端',
       click: toggleOverlay,
     },
     {
@@ -90,29 +88,31 @@ function buildTrayMenu() {
 
 function createTray() {
   tray = new Tray(createTrayIcon())
-  tray.setToolTip('白板端桌面悬浮组件')
+  tray.setToolTip('步步白板端')
   tray.setContextMenu(buildTrayMenu())
   tray.on('click', toggleOverlay)
 }
 
 function createOverlayWindow() {
-  const { bounds } = screen.getPrimaryDisplay()
+  const { workArea } = screen.getPrimaryDisplay()
 
+  // 单窗口容器：教室一体机上运行的不透明、无边、最大化主窗。
+  // 不再是透明置顶的悬浮层，也不再拆成多个子窗。
   overlayWindow = new BrowserWindow({
-    x: bounds.x,
-    y: bounds.y,
-    width: bounds.width,
-    height: bounds.height,
-    title: '白板端桌面悬浮组件',
+    x: workArea.x,
+    y: workArea.y,
+    width: workArea.width,
+    height: workArea.height,
+    title: '步步白板端',
     frame: false,
-    transparent: true,
-    resizable: false,
-    movable: false,
-    fullscreenable: false,
-    hasShadow: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    backgroundColor: '#00000000',
+    transparent: false,
+    resizable: true,
+    movable: true,
+    minimizable: true,
+    maximizable: true,
+    fullscreenable: true,
+    skipTaskbar: false,
+    backgroundColor: '#0c1d36',
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -123,10 +123,8 @@ function createOverlayWindow() {
     },
   })
 
-  overlayWindow.setAlwaysOnTop(true, 'screen-saver')
-  overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-
   overlayWindow.once('ready-to-show', () => {
+    overlayWindow.maximize()
     showOverlay()
   })
 
@@ -152,7 +150,7 @@ function createOverlayWindow() {
   loadTarget(overlayWindow, 'desktop.html')
 }
 
-// ---------- 多窗口：Mac 风格子页面（每个都可独立打开成原生窗口）----------
+// ---------- 资源定位：单窗口加载 desktop.html ----------
 function resolveTarget(htmlFile, hashRoute) {
   const devUrl = process.env.WHITEBOARD_FLOATING_DEV_URL
   if (devUrl) {
@@ -171,21 +169,6 @@ function loadTarget(win, htmlFile, hashRoute) {
   else win.loadFile(target.file, target.hash ? { hash: target.hash } : undefined)
 }
 
-// 每个子页面的窗口预设。frame:false + 自绘 Mac 标题栏（交通灯）
-const WINDOW_DEFS = {
-  home: { title: '步步白板 · 主页', width: 1360, height: 860, minWidth: 1024, minHeight: 680, maximize: true },
-  login: { title: '登录', width: 460, height: 620, resizable: false },
-  account: { title: '账号', width: 480, height: 640, resizable: false },
-  cloud: { title: '云空间', width: 1200, height: 780, minWidth: 960, minHeight: 640 },
-  textbook: { title: '电子课本', width: 1200, height: 800, minWidth: 960, minHeight: 640 },
-  classroom: { title: '课堂控制', width: 1120, height: 760, minWidth: 920, minHeight: 620 },
-  whiteboard: { title: '白板', width: 1320, height: 840, minWidth: 1024, minHeight: 680 },
-  split: { title: '分屏', width: 1240, height: 800, minWidth: 960, minHeight: 640 },
-  endclass: { title: '下课', width: 560, height: 700, resizable: false },
-}
-
-const appWindows = new Map()
-
 function broadcastToAll(channel, payload, exceptId) {
   const message = { channel, payload }
   BrowserWindow.getAllWindows().forEach((win) => {
@@ -195,71 +178,7 @@ function broadcastToAll(channel, payload, exceptId) {
   })
 }
 
-function openAppWindow(name) {
-  const def = WINDOW_DEFS[name]
-  if (!def) return null
-
-  const existing = appWindows.get(name)
-  if (existing && !existing.isDestroyed()) {
-    if (existing.isMinimized()) existing.restore()
-    existing.show()
-    existing.focus()
-    return existing
-  }
-
-  const win = new BrowserWindow({
-    width: def.width,
-    height: def.height,
-    minWidth: def.minWidth,
-    minHeight: def.minHeight,
-    title: def.title,
-    frame: false,
-    resizable: def.resizable !== false,
-    backgroundColor: '#00000000',
-    transparent: true,
-    hasShadow: true,
-    show: false,
-    roundedCorners: true,
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-    },
-  })
-
-  win.once('ready-to-show', () => {
-    win.show()
-    if (def.maximize) win.maximize()
-  })
-
-  win.on('closed', () => {
-    appWindows.delete(name)
-  })
-
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
-    return { action: 'deny' }
-  })
-
-  loadTarget(win, 'app.html', name)
-  appWindows.set(name, win)
-  return win
-}
-
-ipcMain.on('overlay:set-ignore-mouse-events', (event, ignored) => {
-  if (!overlayWindow || event.sender !== overlayWindow.webContents) return
-  overlayWindow.setIgnoreMouseEvents(Boolean(ignored), { forward: true })
-})
-
-// 打开/聚焦命名子窗口
-ipcMain.handle('window:open', (_event, name) => {
-  const win = openAppWindow(name)
-  return Boolean(win)
-})
-
-// 子窗口自身的标题栏控制（交通灯）
+// 主窗口 Windows 风格控制（最小化 / 最大化还原 / 关闭到托盘）
 function windowFromEvent(event) {
   return BrowserWindow.fromWebContents(event.sender)
 }
@@ -276,35 +195,6 @@ ipcMain.on('window:close', (event) => windowFromEvent(event)?.close())
 ipcMain.on('whiteboard:broadcast', (event, message) => {
   const sender = BrowserWindow.fromWebContents(event.sender)
   broadcastToAll(message?.channel, message?.payload, sender?.id)
-})
-
-// 尽力而为地设置 Windows 桌面壁纸（接收 dataURL）
-ipcMain.handle('wallpaper:set', async (_event, dataUrl) => {
-  if (process.platform !== 'win32') return { ok: false, reason: 'not-windows' }
-  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) {
-    return { ok: false, reason: 'invalid-data' }
-  }
-  try {
-    const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
-    const buffer = Buffer.from(base64, 'base64')
-    const file = path.join(os.tmpdir(), `bubu-whiteboard-wallpaper-${Date.now()}.png`)
-    fs.writeFileSync(file, buffer)
-    const psCommand = [
-      'Add-Type -TypeDefinition \'using System.Runtime.InteropServices; public class Wp { [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni); }\';',
-      `[Wp]::SystemParametersInfo(20, 0, "${file.replace(/\\/g, '\\\\')}", 3) | Out-Null`,
-    ].join(' ')
-    await new Promise((resolve, reject) => {
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', psCommand],
-        { windowsHide: true },
-        (error) => (error ? reject(error) : resolve()),
-      )
-    })
-    return { ok: true, file }
-  } catch (error) {
-    return { ok: false, reason: String(error?.message || error) }
-  }
 })
 
 app.whenReady().then(() => {

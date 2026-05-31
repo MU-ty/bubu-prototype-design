@@ -4,7 +4,7 @@ import {
   ChevronLeft, ChevronRight, PencilLine, Save, Undo2, Eraser, X, BarChart3,
   GraduationCap, Tv,
 } from 'lucide-react'
-import MacWindow from '../components/MacWindow.jsx'
+import AppView from '../components/AppView.jsx'
 import { getCourseware, getHomeworkForReview, getHomeworkReview } from '../data/cloud.js'
 import { getActiveClass } from '../data/session.js'
 import { load, save, emit } from '../lib/bus.js'
@@ -13,7 +13,7 @@ const SAVED_KEY = 'bubu.wb.annotated.v1'
 const TYPE_ICON = { ppt: Presentation, pdf: FileText, interactive: Boxes }
 const PEN_COLORS = ['#ff453a', '#0a84ff', '#1d1d1f', '#34c759']
 
-export default function CloudSpace() {
+export default function CloudSpace({ onBack }) {
   const cls = getActiveClass()
   const [tab, setTab] = useState('courseware')
   const [query, setQuery] = useState('')
@@ -42,9 +42,10 @@ export default function CloudSpace() {
   }
 
   return (
-    <MacWindow
+    <AppView
       title="云空间"
       kicker={`${cls.name} · 只读`}
+      onBack={onBack}
       toolbar={
         <div className="row" style={{ gap: 8 }}>
           <span className="tag"><Lock size={13} /> 源文件只读</span>
@@ -147,7 +148,7 @@ export default function CloudSpace() {
       {reviewing && <ReviewPanel id={reviewing} onClose={() => setReviewing(null)} onLecture={() => { emit('cast:lecture', { id: reviewing }); flash('已进入投屏讲评') }} />}
 
       <div className={`toast${toast ? ' is-visible' : ''}`}>{toast}</div>
-    </MacWindow>
+    </AppView>
   )
 }
 
