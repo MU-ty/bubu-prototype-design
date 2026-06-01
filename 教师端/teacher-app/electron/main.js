@@ -26,7 +26,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      backgroundThrottling: false
     }
   })
 
@@ -58,6 +59,32 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
     return { action: 'deny' }
+  })
+
+  // 渲染进程崩溃自动恢复：白屏时自动重载，短时间内多次崩溃才提示用户（防重载死循环）
+  const wc = mainWindow.webContents
+  let reloadCount = 0
+  let resetTimer = null
+  wc.on('did-finish-load', () => {
+    clearTimeout(resetTimer)
+    resetTimer = setTimeout(() => { reloadCount = 0 }, 30000)
+  })
+  wc.on('render-process-gone', (_event, details) => {
+    console.error('[render-process-gone]', details.reason, details.exitCode)
+    if (details.reason === 'clean-exit') return
+    if (mainWindow.isDestroyed()) return
+    if (reloadCount < 3) {
+      reloadCount++
+      console.warn(`[recovery] 渲染进程崩溃，自动重载 (${reloadCount}/3)`)
+      mainWindow.reload()
+    } else {
+      dialog.showErrorBox('页面崩溃', `渲染进程短时间内多次崩溃（原因：${details.reason}）。请重启应用。`)
+    }
+  })
+  wc.on('unresponsive', () => { console.warn('[unresponsive] 页面无响应') })
+  wc.on('did-fail-load', (_event, code, desc, url) => {
+    if (code === -3) return // 用户主动取消，忽略
+    console.error('[did-fail-load]', code, desc, url)
   })
 }
 
@@ -178,6 +205,16 @@ function convertOfficeToPdf(inputPath) {
 ipcMain.handle('file:read-bytes', async (_event, filePath) => {
   assertReadableCourseware(filePath)
   return fs.readFileSync(filePath)
+})
+
+// 调试用：Electron 原生整窗截图（绕开外部截图管线），存临时 PNG 返回路径
+ipcMain.handle('debug:capture', async (event, name = 'poc-capture') => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win) return null
+  const img = await win.webContents.capturePage()
+  const p = path.join(os.tmpdir(), `${String(name).replace(/[^\w-]/g, '')}.png`)
+  fs.writeFileSync(p, img.toPNG())
+  return p
 })
 
 ipcMain.handle('office:to-pdf', async (_event, filePath) => {

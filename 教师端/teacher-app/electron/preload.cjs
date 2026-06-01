@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('bubuDesktop', {
   exportCoursewareFile: (defaultName) => ipcRenderer.invoke('dialog:export-courseware', defaultName),
   printCurrentWindow: () => ipcRenderer.invoke('window:print'),
   getOfficeIntegrationStatus: () => ipcRenderer.invoke('office:integration-status'),
+  captureToFile: (name) => ipcRenderer.invoke('debug:capture', name),
   platform: process.platform
 })

@@ -343,6 +343,8 @@ export default function CoursewareEditor() {
   const saveTimer = useRef(null)
   const toastTimer = useRef(null)
   const slidesRef = useRef(slides)
+  const mediaInputRef = useRef(null)
+  const pendingMediaKind = useRef(null)
 
   const activeIndex = slides.findIndex((slide) => slide.id === activeSlideId)
   const activeSlide = slides[activeIndex] || slides[0]
@@ -517,6 +519,51 @@ export default function CoursewareEditor() {
     showToast(`${detail.label} 已插入当前页`)
   }
 
+  const MEDIA_SIZE = {
+    image: { w: 240, h: 160 },
+    video: { w: 320, h: 180 },
+    audio: { w: 280, h: 60 }
+  }
+
+  const openMediaPicker = (kind) => {
+    pendingMediaKind.current = kind
+    const input = mediaInputRef.current
+    if (!input) return
+    input.value = ''
+    input.accept = kind === 'image' ? 'image/*' : kind === 'audio' ? 'audio/*' : 'video/*'
+    input.click()
+  }
+
+  const onMediaFileChange = (event) => {
+    const file = event.target.files?.[0]
+    const kind = pendingMediaKind.current
+    pendingMediaKind.current = null
+    if (!file || !kind) return
+    const addMediaLayer = (src) => {
+      const size = MEDIA_SIZE[kind] || MEDIA_SIZE.image
+      const d = layerDefaults.media
+      const layer = {
+        id: uid(`layer-${kind}`),
+        kind: 'media',
+        mediaType: kind,
+        src,
+        title: file.name,
+        name: file.name,
+        x: d.x, y: d.y, w: size.w, h: size.h
+      }
+      replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), layer] }))
+      setSelectedLayerId(layer.id)
+      showToast(`${kind === 'image' ? '图片' : kind === 'audio' ? '音频' : '视频'}「${file.name}」已插入`)
+    }
+    if (kind === 'image') {
+      const reader = new FileReader()
+      reader.onload = () => addMediaLayer(reader.result)
+      reader.readAsDataURL(file)
+    } else {
+      addMediaLayer(URL.createObjectURL(file))
+    }
+  }
+
   const addToolLayer = (kind) => {
     const d = layerDefaults[kind] || layerDefaults.text
     const layerMap = {
@@ -549,6 +596,10 @@ export default function CoursewareEditor() {
     }
     if (tool.key === 'more') {
       showToast('更多工具开发中')
+      return
+    }
+    if (tool.key === 'image' || tool.key === 'audio' || tool.key === 'video') {
+      openMediaPicker(tool.key)
       return
     }
     addToolLayer(tool.key)
@@ -867,6 +918,7 @@ export default function CoursewareEditor() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-50 text-slate-800">
+      <input ref={mediaInputRef} type="file" className="hidden" onChange={onMediaFileChange} />
       <div className="h-10 bg-white border-b border-slate-200 flex items-center px-3 gap-2">
         <BookOpen className="w-4 h-4 text-brand-600" />
         <span className="text-sm font-semibold">T04 课件编辑器</span>
@@ -1390,14 +1442,29 @@ function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange
 
   if (layer.kind === 'media') {
     return (
-      <div data-layer-id={layer.id} style={style} onPointerDown={stop} className={cx(common, 'border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500 grid place-items-center')}>
+      <div data-layer-id={layer.id} style={style} onPointerDown={stop} className={cx(common, 'overflow-hidden border-slate-300 bg-white')}>
         {!preview && <DragHandle layer={layer} onDragStart={onDragStart} />}
         {!preview && selected && <ResizeHandle layer={layer} onResizeStart={onResizeStart} />}
-        <div>
-          <ImageIcon className="mx-auto mb-2 h-6 w-6 text-slate-400" />
-          <div className="font-semibold text-slate-700">{layer.title}</div>
-          <div className="mt-1">{layer.body}</div>
-        </div>
+        {layer.src ? (
+          layer.mediaType === 'image' ? (
+            <img src={layer.src} alt={layer.title} draggable={false} className="h-full w-full object-contain bg-slate-50" />
+          ) : layer.mediaType === 'video' ? (
+            <video src={layer.src} controls className="h-full w-full bg-black" />
+          ) : (
+            <div className="flex h-full w-full flex-col justify-center gap-1 bg-slate-50 px-3">
+              <div className="truncate text-[11px] font-semibold text-slate-600">{layer.title}</div>
+              <audio src={layer.src} controls className="w-full" />
+            </div>
+          )
+        ) : (
+          <div className="grid h-full w-full place-items-center p-3 text-center text-xs text-slate-500">
+            <div>
+              <ImageIcon className="mx-auto mb-2 h-6 w-6 text-slate-400" />
+              <div className="font-semibold text-slate-700">{layer.title}</div>
+              <div className="mt-1">{layer.body}</div>
+            </div>
+          </div>
+        )}
       </div>
     )
   }

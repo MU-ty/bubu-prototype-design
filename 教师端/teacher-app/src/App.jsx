@@ -18,6 +18,7 @@ import LectureGen from './pages/LectureGen.jsx'
 import Analytics from './pages/Analytics.jsx'
 import SchoolResource from './pages/SchoolResource.jsx'
 import KnowledgeGraph from './pages/KnowledgeGraph.jsx'
+import PptxPoc from './pages/PptxPoc.jsx'
 
 export default function App() {
   return (
@@ -26,6 +27,7 @@ export default function App() {
       <Route path="/editor" element={<CoursewareEditor />} />
       <Route path="/panel" element={<Navigate to="/editor" replace />} />
       <Route path="/static-interactive" element={<StaticToInteractive />} />
+      <Route path="/poc-pptx" element={<PptxPoc />} />
 
       {/* 通用 Layout 页面 */}
       <Route element={<Layout />}>
