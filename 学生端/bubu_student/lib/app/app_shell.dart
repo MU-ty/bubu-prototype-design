@@ -7,20 +7,27 @@ import '../core/widgets/tablet_frame.dart';
 import '../data/mock_data.dart';
 import '../features/courseware/courseware_page.dart';
 import '../features/home/home_page.dart';
+import '../features/homework/homework_home_page.dart';
+import '../features/homework/answer_page.dart';
+import '../features/homework/wrong_book_page.dart';
 import '../features/study/study_page.dart';
 import '../features/textbook/textbook_shelf_page.dart';
+import '../features/notes/notes_overview_page.dart';
+import '../features/notes/notes_subject_page.dart';
+import '../data/models/homework.dart';
 import 'tokens.dart';
 
 /// 学生端整体壳：上 系统状态栏 + 中 业务页面 + 下 底部 Tab。
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  final int initialTab;
+  const AppShell({super.key, this.initialTab = 0});
 
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
-  int _index = 0;
+  late int _index = widget.initialTab;
   late final PageController _pageController;
 
   @override
@@ -49,6 +56,41 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  void _openHomeworkAnswer(Homework hw) {
+    if (hw.questions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('「${hw.title}」暂无可作答题目'), duration: const Duration(seconds: 1)),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      bubuPageRoute(builder: (_) => TabletFrame(child: AnswerPage(homework: hw))),
+    );
+  }
+
+  void _openWrongBook() {
+    Navigator.of(context).push(
+      bubuPageRoute(builder: (_) => const TabletFrame(child: WrongBookPage())),
+    );
+  }
+
+  void _openNotes() {
+    Navigator.of(context).push(
+      bubuPageRoute(
+        builder: (_) => TabletFrame(
+          child: NotesOverviewPage(
+            onOpenSubject: (s) => Navigator.of(context).push(
+              bubuPageRoute(
+                builder: (_) =>
+                    TabletFrame(child: NotesSubjectPage(subject: s.subject)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _goToTab(int index) {
     if (index == _index) return;
     setState(() => _index = index);
@@ -65,12 +107,20 @@ class _AppShellState extends State<AppShell> {
       HomePage(
         onTextbookTap: _openTextbookShelf,
         onCoursewareTap: _openCourseware,
+        onHomeworkTap: () => _goToTab(2),
+        onWrongBookTap: _openWrongBook,
+        onNotesTap: _openNotes,
       ),
       StudyPage(
         onTextbookTap: _openTextbookShelf,
         onCoursewareTap: _openCourseware,
+        onNotesTap: _openNotes,
       ),
-      const _ComingSoonPage(label: '作业'),
+      HomeworkHomePage(
+        onBack: () => _goToTab(0),
+        onEnterHomework: _openHomeworkAnswer,
+        onOpenWrongBook: _openWrongBook,
+      ),
       const _ComingSoonPage(label: '我的'),
     ];
 

@@ -314,7 +314,7 @@ class _TextbookShelfPageState extends State<TextbookShelfPage> {
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
-            '已接入 ${TextbookCatalog.grade5Up.length} 本真实教材',
+            '五年级上册 · 共 ${TextbookCatalog.grade5Up.length} 本教材',
             style: const TextStyle(
               fontSize: 12,
               color: AppColors.brand,
@@ -532,9 +532,12 @@ class _TextbookCoverCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasProgress = textbook.id == TextbookCatalog.recentReading.textbookId;
+    final imported = textbook.importStatus == ImportStatus.imported;
     final progressText = hasProgress
         ? '最近阅读  第${TextbookCatalog.recentReading.currentPage}页'
-        : '已导入  ${textbook.pageCountLabel}';
+        : imported
+        ? (textbook.pageCount > 0 ? '已接入  ${textbook.pageCountLabel}' : '封面就绪')
+        : '封面待补  ·  全册${textbook.pageCount}页';
 
     return BubuPressable(
       onTap: onTap,
@@ -604,9 +607,16 @@ class _TextbookCoverCard extends StatelessWidget {
         assetPath,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
+        // 兜底：即使个别封面缺失也不暴露红色 "Unable to load asset"。
+        errorBuilder: (_, __, ___) => _coverPlaceholder(),
       );
     }
 
+    return _coverPlaceholder();
+  }
+
+  /// 无封面（或加载失败）时的优雅占位：学科色块 + 图标 + 学科册别 + 待补标记。
+  Widget _coverPlaceholder() {
     return Container(
       color: color,
       alignment: Alignment.center,
@@ -615,7 +625,7 @@ class _TextbookCoverCard extends StatelessWidget {
         children: [
           Icon(
             Icons.menu_book_rounded,
-            size: 40,
+            size: 38,
             color: Colors.white.withValues(alpha: 0.9),
           ),
           const SizedBox(height: 8),
@@ -625,6 +635,30 @@ class _TextbookCoverCard extends StatelessWidget {
               fontSize: 18,
               fontWeight: FontWeight.w800,
               color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${textbook.grade}年级${textbook.semester}',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text(
+              '封面待补',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
         ],
@@ -653,7 +687,12 @@ class _CoverThumb extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: assetPath == null
           ? Icon(Icons.menu_book, size: 20, color: color)
-          : Image.asset(assetPath, fit: BoxFit.contain),
+          : Image.asset(
+              assetPath,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) =>
+                  Icon(Icons.menu_book, size: 20, color: color),
+            ),
     );
   }
 }

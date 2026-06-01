@@ -15,8 +15,14 @@ import 'widgets/study_card.dart';
 class StudyPage extends StatelessWidget {
   final VoidCallback? onTextbookTap;
   final VoidCallback? onCoursewareTap;
+  final VoidCallback? onNotesTap;
 
-  const StudyPage({super.key, this.onTextbookTap, this.onCoursewareTap});
+  const StudyPage({
+    super.key,
+    this.onTextbookTap,
+    this.onCoursewareTap,
+    this.onNotesTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +214,7 @@ class StudyPage extends StatelessWidget {
           subtitle: '查看课堂记录和学科笔记',
           recentText: '最近笔记：8.2 一元一次不等式',
           recentColor: AppColors.subjectPurple,
-          onTap: () => _showComingSoon(context, '课堂笔记'),
+          onTap: onNotesTap ?? () => _showComingSoon(context, '课堂笔记'),
         ),
         StudyCard(
           iconWidget: const CoursewareIcon(),

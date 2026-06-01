@@ -58,6 +58,9 @@ class AppColors {
 
   static const subjectOrange = Color(0xFFF59E2C); // 课件查看
   static const subjectOrangeBg = Color(0xFFFFF1DB);
+
+  static const subjectTeal = Color(0xFF14B8A6); // 道德与法治
+  static const subjectTealBg = Color(0xFFDAF5F0);
 }
 
 class AppRadius {
