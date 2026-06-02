@@ -1,17 +1,56 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { readImportedDeck } from '../lib/importEngine'
+import { formatSize, pickAndParse, readImportedDeck } from '../lib/importEngine'
+import PptxSlideRenderer from '../lib/pptxRender/PptxSlideRenderer.jsx'
 import {
   BookOpen, Minus, Square, X, Undo2, Redo2, Play, Send, Plus,
   Type, Image as ImageIcon, Shapes, Sigma, BarChart3, Table, Sparkles, Music,
   Video, GitBranch, MoreHorizontal, CheckCircle2, Cloud, Maximize2, FileText,
-  GripVertical, Clock3, Layers3, Users, FlaskConical, CircleDot,
-  Shuffle, Trash2, Copy, MousePointer2, Ruler,
+  GripVertical, Clock3, Layers3, FlaskConical, CircleDot,
+  Shuffle, Trash2, Copy, MousePointer2, Ruler, Loader2,
   DraftingCompass, Calculator, Move, PanelRight, Save
 } from 'lucide-react'
 
 const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 const cx = (...classes) => classes.filter(Boolean).join(' ')
+
+function bytesToObjectUrl(bytes, mime) {
+  if (!bytes) return ''
+  const data = bytes instanceof Uint8Array
+    ? bytes
+    : bytes instanceof ArrayBuffer
+      ? new Uint8Array(bytes)
+      : Array.isArray(bytes)
+        ? new Uint8Array(bytes)
+        : bytes.data
+          ? new Uint8Array(bytes.data)
+          : new Uint8Array(bytes)
+  return URL.createObjectURL(new Blob([data], { type: mime }))
+}
+
+function mediaMime(ext, mediaType) {
+  const value = String(ext || '').toLowerCase()
+  if (mediaType === 'image') {
+    if (value === 'svg') return 'image/svg+xml'
+    if (value === 'webp') return 'image/webp'
+    if (value === 'gif') return 'image/gif'
+    if (value === 'bmp') return 'image/bmp'
+    return value === 'png' ? 'image/png' : 'image/jpeg'
+  }
+  if (mediaType === 'audio') {
+    if (value === 'wav') return 'audio/wav'
+    if (value === 'ogg') return 'audio/ogg'
+    if (value === 'm4a') return 'audio/mp4'
+    if (value === 'aac') return 'audio/aac'
+    if (value === 'flac') return 'audio/flac'
+    return 'audio/mpeg'
+  }
+  if (value === 'webm') return 'video/webm'
+  if (value === 'mov') return 'video/quicktime'
+  if (value === 'avi') return 'video/x-msvideo'
+  if (value === 'mkv') return 'video/x-matroska'
+  return 'video/mp4'
+}
 
 const INTERACTIONS = {
   quiz: {
@@ -33,16 +72,6 @@ const INTERACTIONS = {
     collect: '抽中记录与回答结果回收',
     track: '抽中分布 / 应答正确率',
     layerBody: '抽中后学生平板进入回答态，其他学生端保持旁听。'
-  },
-  typical: {
-    label: '典型答案展示',
-    icon: Users,
-    tone: 'violet',
-    desc: '匿名展示优质/易错答案，支持讲评页沉淀',
-    trigger: '教师讲评时手动展示',
-    collect: '典型答案与教师点评归档',
-    track: '优秀答案 / 易错答案 / 点评记录',
-    layerBody: '从学生提交中选择典型答案，匿名展示并沉淀为讲评素材。'
   }
 }
 
@@ -68,17 +97,6 @@ const CONFIG_FIELDS = {
     advanced: [
       { key: 'push', label: '题目推送', kind: 'multi', options: ['白板显示题目', '抽中学生平板进入回答态', '全班可见'], default: ['白板显示题目', '抽中学生平板进入回答态'] },
       { key: 'protect', label: '保护机制', kind: 'multi', options: ['允许求助同桌', '跳过一次', '老师确认后公布'], default: ['允许求助同桌'] }
-    ]
-  },
-  typical: {
-    basic: [
-      { key: 'source', label: '答案来源', kind: 'single', options: ['随堂练提交', '老师手动选择', 'AI 推荐'], default: '随堂练提交' },
-      { key: 'displayMode', label: '展示方式', kind: 'single', options: ['匿名展示', '经老师确认后实名', '仅教师端预览'], default: '匿名展示' },
-      { key: 'count', label: '展示数量', kind: 'text', default: '3 份典型答案' }
-    ],
-    advanced: [
-      { key: 'categories', label: '答案类型', kind: 'multi', options: ['优秀答案', '易错答案', '创新解法'], default: ['优秀答案', '易错答案'] },
-      { key: 'saveTo', label: '保存去向', kind: 'multi', options: ['加入课件页', '沉淀为讲评素材', '入校本资源'], default: ['加入课件页', '沉淀为讲评素材'] }
     ]
   }
 }
@@ -163,7 +181,7 @@ const initialSlides = [
       ['乘正数', '方向不变'],
       ['乘负数', '方向改变']
     ],
-      caption: '本页是高风险概念页，适合插入随堂练或典型答案展示。'
+      caption: '本页是高风险概念页，适合在后续插入随堂练互动页。'
   },
   {
     id: 'slide-example',
@@ -264,9 +282,23 @@ function buildSlidesFromDeck(deck) {
     subtitle: '',
     bgImage: p.dataUrl,
     videoUrl: p.videoUrl,
+    pptxElements: p.pptxElements || [],
+    pptxFill: p.pptxFill,
+    pptxSize: p.pptxSize || deck.pptxSize,
+    renderMode: p.renderMode || (p.pptxElements?.length ? 'editable' : 'image'),
+    renderReason: p.renderReason,
     layers: [],
     caption: `${deck.name} · 第 ${i + 1}/${deck.pageCount} 页`
   }))
+}
+
+const importStageLabels = {
+  picking: '等待选择文件',
+  'parse-pptx': '解析 PPTX 可编辑层',
+  convert: '转换 Office 预览',
+  read: '读取本地文件',
+  render: '渲染页面预览',
+  applying: '替换当前课件'
 }
 
 function bootEditor() {
@@ -324,6 +356,7 @@ export default function CoursewareEditor() {
   if (!bootRef.current) bootRef.current = bootEditor()
   const { slides: bootSlides, deckName } = bootRef.current
   const [slides, setSlides] = useState(bootSlides)
+  const [currentDeckName, setDeckName] = useState(deckName)
   const [activeSlideId, setActiveSlideId] = useState(bootSlides[0]?.id)
   const [activeTool, setActiveTool] = useState('select')
   const [dragActive, setDragActive] = useState(false)
@@ -332,22 +365,28 @@ export default function CoursewareEditor() {
   const [interactionPanelOpen, setInteractionPanelOpen] = useState(true)
   const [configTab, setConfigTab] = useState('basic')
   const [selectedLayerId, setSelectedLayerId] = useState(null)
+  const [selectedPptxElementId, setSelectedPptxElementId] = useState(null)
+  const [editingPptxElementId, setEditingPptxElementId] = useState(null)
   const [interactionConfigs, setInteractionConfigs] = useState(makeInitialConfig)
   const [configDialog, setConfigDialog] = useState(null)
   const [thumbnailDropId, setThumbnailDropId] = useState(null)
   const [saveState, setSaveState] = useState('已保存')
   const [toast, setToast] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewIndex, setPreviewIndex] = useState(0)
+  const [previewAudience, setPreviewAudience] = useState('board')
+  const [importProgress, setImportProgress] = useState(null)
   const canvasRef = useRef(null)
   const interactionDragRef = useRef(null)
   const saveTimer = useRef(null)
   const toastTimer = useRef(null)
   const slidesRef = useRef(slides)
-  const mediaInputRef = useRef(null)
-  const pendingMediaKind = useRef(null)
 
   const activeIndex = slides.findIndex((slide) => slide.id === activeSlideId)
   const activeSlide = slides[activeIndex] || slides[0]
+  const safePreviewIndex = Math.min(Math.max(previewIndex, 0), Math.max(0, slides.length - 1))
+  const previewSlide = slides[safePreviewIndex] || activeSlide
+  const isQuizPreview = previewSlide?.kind === 'quizPractice'
   const selectedLayer = activeSlide?.layers?.find((layer) => layer.id === selectedLayerId)
   const configSlide = configDialog ? slides.find((slide) => slide.id === configDialog.slideId) : null
   const configLayer = configSlide?.layers?.find((layer) => layer.id === configDialog.layerId)
@@ -396,6 +435,8 @@ export default function CoursewareEditor() {
     setHistory((h) => ({ past: h.past.slice(0, -1), future: [slidesRef.current, ...h.future] }))
     setSlides(previous)
     setSelectedLayerId(null)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     markChanged()
     showToast('已撤销上一步')
   }
@@ -406,6 +447,8 @@ export default function CoursewareEditor() {
     setHistory((h) => ({ past: [...h.past, slidesRef.current], future: h.future.slice(1) }))
     setSlides(next)
     setSelectedLayerId(null)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     markChanged()
     showToast('已重做下一步')
   }
@@ -419,6 +462,8 @@ export default function CoursewareEditor() {
   const selectSlide = (id) => {
     setActiveSlideId(id)
     setSelectedLayerId(null)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
   }
 
   const insertSlideAfterCurrent = (config, toastText, afterSlideId = activeSlideId) => {
@@ -441,6 +486,8 @@ export default function CoursewareEditor() {
     })
     setActiveSlideId(slide.id)
     setSelectedLayerId(null)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     const type = slide.bind?.type || slide.binds?.[0]?.type || slide.layers?.find((layer) => layer.kind === 'interaction')?.type
     if (type) {
       setConfigTab('basic')
@@ -477,7 +524,40 @@ export default function CoursewareEditor() {
     }
   }
 
+  const makeQuizPracticeSlide = (source = '互动模块设置') => ({
+    name: '随堂练习',
+    time: 5,
+    tag: '随堂互动',
+    tagTone: 'emerald',
+    kind: 'quizPractice',
+    title: '随堂练习 · 一元一次不等式',
+    subtitle: `${source} · 比较 2x + 3 与 7 的大小关系，并说明理由。`,
+    bind: { type: 'quiz', label: '随堂练' },
+    quizTypeOptions: ['选择题', '判断题', '填空题', '手写题', '画图题', '口答题'],
+    quizQuestions: [
+      {
+        type: 'choice',
+        label: '选择题',
+        title: '比较 2x + 3 与 7 的大小关系',
+        stem: '当 x 满足哪个条件时，2x + 3 > 7？',
+        options: ['A. x > 2', 'B. x = 2', 'C. x < 2', 'D. 无法判断'],
+        answer: '正确答案：A',
+        hint: '客观题自动批阅，并统计错误选项分布。'
+      },
+      {
+        type: 'handwriting',
+        label: '手写题',
+        title: '写出推理过程',
+        stem: '请在学生端手写比较 2x + 3 与 7 的过程，并用数轴表示结论。',
+        answer: '参考要点：分类讨论 x > 2、x = 2、x < 2 三种情况。',
+        hint: '主观题回收笔迹，支持后续 AI 批阅与讲评。'
+      }
+    ],
+    caption: '按文档效果图新建的随堂练待推送页，插入在当前页面之后，点击推送题目后选择题型和推送范围。'
+  })
+
   const makeInteractionSlide = (type, source = '互动卡片') => {
+    if (type === 'quiz') return makeQuizPracticeSlide(source)
     const detail = INTERACTIONS[type] || INTERACTIONS.quiz
     return {
       name: detail.label,
@@ -503,6 +583,10 @@ export default function CoursewareEditor() {
   }
 
   const addInteractionToCurrentPage = (type, point) => {
+    if (type === 'quiz') {
+      addInteractionAsPage(type)
+      return
+    }
     const detail = INTERACTIONS[type] || INTERACTIONS.quiz
     const layer = makeInteractionLayer(type, point)
     replaceActiveSlide((slide) => {
@@ -515,53 +599,43 @@ export default function CoursewareEditor() {
       }
     })
     setSelectedLayerId(layer.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     setConfigTab('basic')
     showToast(`${detail.label} 已插入当前页`)
   }
 
-  const MEDIA_SIZE = {
-    image: { w: 240, h: 160 },
-    video: { w: 320, h: 180 },
-    audio: { w: 280, h: 60 }
-  }
-
-  const openMediaPicker = (kind) => {
-    pendingMediaKind.current = kind
-    const input = mediaInputRef.current
-    if (!input) return
-    input.value = ''
-    input.accept = kind === 'image' ? 'image/*' : kind === 'audio' ? 'audio/*' : 'video/*'
-    input.click()
-  }
-
-  const onMediaFileChange = (event) => {
-    const file = event.target.files?.[0]
-    const kind = pendingMediaKind.current
-    pendingMediaKind.current = null
-    if (!file || !kind) return
-    const addMediaLayer = (src) => {
-      const size = MEDIA_SIZE[kind] || MEDIA_SIZE.image
-      const d = layerDefaults.media
-      const layer = {
-        id: uid(`layer-${kind}`),
-        kind: 'media',
-        mediaType: kind,
-        src,
-        title: file.name,
-        name: file.name,
-        x: d.x, y: d.y, w: size.w, h: size.h
-      }
-      replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), layer] }))
-      setSelectedLayerId(layer.id)
-      showToast(`${kind === 'image' ? '图片' : kind === 'audio' ? '音频' : '视频'}「${file.name}」已插入`)
+  const insertMediaLayer = async (mediaType) => {
+    if (!window.bubuDesktop?.openMediaFile || !window.bubuDesktop?.readFileBytes) {
+      showToast('请在桌面端插入本地媒体文件')
+      return
     }
-    if (kind === 'image') {
-      const reader = new FileReader()
-      reader.onload = () => addMediaLayer(reader.result)
-      reader.readAsDataURL(file)
-    } else {
-      addMediaLayer(URL.createObjectURL(file))
+    const picked = await window.bubuDesktop.openMediaFile(mediaType)
+    if (!picked) return
+    const bytes = await window.bubuDesktop.readFileBytes(picked.filePath)
+    const url = bytesToObjectUrl(bytes, mediaMime(picked.ext, mediaType))
+    const d = layerDefaults.media
+    const titleMap = { image: '图片素材', audio: '音频素材', video: '视频素材' }
+    const layer = {
+      id: uid(`layer-${mediaType}`),
+      kind: 'media',
+      mediaType,
+      title: titleMap[mediaType] || '媒体素材',
+      body: `${picked.fileName} · ${formatSize(picked.size)}`,
+      fileName: picked.fileName,
+      filePath: picked.filePath,
+      fileSize: picked.size,
+      mediaUrl: url,
+      x: d.x,
+      y: d.y,
+      w: mediaType === 'audio' ? 280 : d.w,
+      h: mediaType === 'audio' ? 74 : d.h
     }
+    replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), layer] }))
+    setSelectedLayerId(layer.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
+    showToast(`${picked.fileName} 已插入当前页`)
   }
 
   const addToolLayer = (kind) => {
@@ -582,12 +656,18 @@ export default function CoursewareEditor() {
     const layer = { id: uid(`layer-${kind}`), ...base, x: d.x, y: d.y, w: d.w, h: d.h }
     replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), layer] }))
     setSelectedLayerId(layer.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     showToast(`${base.title} 已插入当前页`)
   }
 
   const handleToolClick = (tool) => {
     setActiveTool(tool.key)
     if (tool.key === 'select') return
+    if (['image', 'audio', 'video'].includes(tool.key)) {
+      insertMediaLayer(tool.key)
+      return
+    }
     if (tool.key === 'interaction') {
       setRightTab('interact')
       setInteractionPanelOpen(true)
@@ -598,11 +678,87 @@ export default function CoursewareEditor() {
       showToast('更多工具开发中')
       return
     }
-    if (tool.key === 'image' || tool.key === 'audio' || tool.key === 'video') {
-      openMediaPicker(tool.key)
-      return
-    }
     addToolLayer(tool.key)
+  }
+
+  const replaceCoursewareFromFile = async () => {
+    setImportProgress({
+      active: true,
+      stage: 'picking',
+      stageText: importStageLabels.picking,
+      fileName: '',
+      current: 0,
+      total: 0,
+      percent: 0,
+      detail: '请选择要导入的 PPT/PDF/Office 文件'
+    })
+    try {
+      showToast('正在导入新课件…')
+      const deck = await pickAndParse({
+        onStage: (stage, info = {}) => {
+          setImportProgress((prev) => ({
+            ...(prev || {}),
+            active: true,
+            stage,
+            stageText: importStageLabels[stage] || '处理课件',
+            fileName: info.fileName || prev?.fileName || '',
+            current: stage === 'render' ? (prev?.current || 0) : 0,
+            total: stage === 'render' ? (prev?.total || 0) : 0,
+            percent: stage === 'render' ? (prev?.percent || 0) : stage === 'parse-pptx' ? 18 : stage === 'convert' ? 36 : stage === 'read' ? 12 : 0,
+            detail: info.detail || (stage === 'parse-pptx'
+              ? '正在提取文本、图片、形状等可编辑元素'
+              : stage === 'convert'
+                ? '正在调用本机 Office/LibreOffice 转换预览'
+                : stage === 'render'
+                  ? '正在逐页生成预览图'
+                  : '正在读取文件')
+          }))
+        },
+        onRenderProgress: (current, total) => {
+          const percent = total > 0 ? Math.round((current / total) * 100) : 0
+          setImportProgress((prev) => ({
+            ...(prev || {}),
+            active: true,
+            stage: 'render',
+            stageText: importStageLabels.render,
+            current,
+            total,
+            percent,
+            detail: total > 0 ? `正在渲染第 ${current} / ${total} 页` : '正在渲染页面'
+          }))
+        }
+      })
+      if (!deck) {
+        setImportProgress(null)
+        showToast('已取消导入')
+        return
+      }
+      setImportProgress((prev) => ({
+        ...(prev || {}),
+        active: true,
+        stage: 'applying',
+        stageText: importStageLabels.applying,
+        fileName: deck.name,
+        current: deck.pageCount,
+        total: deck.pageCount,
+        percent: 100,
+        detail: `${deck.pageCount} 页解析完成，正在替换编辑器内容`
+      }))
+      const nextSlides = buildSlidesFromDeck(deck)
+      recordHistory()
+      setSlides(nextSlides)
+      setActiveSlideId(nextSlides[0]?.id)
+      setSelectedLayerId(null)
+      setSelectedPptxElementId(null)
+      setEditingPptxElementId(null)
+      setDeckName(deck.name)
+      markChanged()
+      showToast(`${deck.name} 已替换当前课件`)
+      setImportProgress(null)
+    } catch (error) {
+      setImportProgress(null)
+      showToast(error?.message || '导入课件失败')
+    }
   }
 
   const addQuestionPage = (info) => {
@@ -683,6 +839,32 @@ export default function CoursewareEditor() {
     }))
   }
 
+  const updatePptxElement = (index, nextElement) => {
+    replaceActiveSlide((slide) => {
+      const elements = (slide.pptxElements || []).slice()
+      elements[index] = nextElement
+      return { ...slide, pptxElements: elements }
+    })
+  }
+
+  const updateQuizPracticeQuestion = (questionType) => {
+    replaceActiveSlide((slide) => ({
+      ...slide,
+      addedQuizQuestionType: questionType,
+      caption: `已添加${questionType}随堂练题目，可继续预览学生端或进入授课时推送。`
+    }))
+  }
+
+  const togglePptxRenderMode = () => {
+    if (!activeSlide?.pptxElements?.length) return
+    replaceActiveSlide((slide) => ({
+      ...slide,
+      renderMode: slide.renderMode === 'editable' ? 'image' : 'editable'
+    }))
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
+  }
+
   const updateLayerInSlide = (slideId, layerId, patch) => {
     commitSlides((prev) => prev.map((slide) => (
       slide.id === slideId
@@ -699,6 +881,8 @@ export default function CoursewareEditor() {
   const openInteractionConfig = (layer, slideId = activeSlideId) => {
     if (!layer || layer.kind !== 'interaction') return
     setSelectedLayerId(layer.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     setConfigTab('basic')
     setConfigDialog({ type: layer.type, layerId: layer.id, slideId })
   }
@@ -722,6 +906,8 @@ export default function CoursewareEditor() {
     const copy = { ...selectedLayer, id: uid('layer-copy'), x: (selectedLayer.x || 0) + 18, y: (selectedLayer.y || 0) + 18 }
     replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), copy] }))
     setSelectedLayerId(copy.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     showToast('已复制选中元素')
   }
 
@@ -729,6 +915,8 @@ export default function CoursewareEditor() {
     event.preventDefault()
     event.stopPropagation()
     setSelectedLayerId(layer.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     const canvas = canvasRef.current
     const node = event.currentTarget.closest('[data-layer-id]')
     if (!canvas || !node) return
@@ -763,6 +951,8 @@ export default function CoursewareEditor() {
     event.preventDefault()
     event.stopPropagation()
     setSelectedLayerId(layer.id)
+    setSelectedPptxElementId(null)
+    setEditingPptxElementId(null)
     const canvas = canvasRef.current
     const node = event.currentTarget.closest('[data-layer-id]')
     if (!canvas || !node) return
@@ -900,8 +1090,10 @@ export default function CoursewareEditor() {
   }
 
   const openPreview = () => {
+    setPreviewIndex(Math.max(0, activeIndex))
+    setPreviewAudience(activeSlide?.kind === 'quizPractice' ? 'board' : 'courseware')
     setPreviewOpen(true)
-    showToast('已打开课件预览')
+    showToast('已打开全课件预览')
   }
 
   const sendToBoard = () => {
@@ -918,11 +1110,10 @@ export default function CoursewareEditor() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-slate-50 text-slate-800">
-      <input ref={mediaInputRef} type="file" className="hidden" onChange={onMediaFileChange} />
       <div className="h-10 bg-white border-b border-slate-200 flex items-center px-3 gap-2">
         <BookOpen className="w-4 h-4 text-brand-600" />
         <span className="text-sm font-semibold">T04 课件编辑器</span>
-        <span className="text-xs text-slate-400 max-w-[280px] truncate">{deckName || '8.2 一元一次不等式'}</span>
+        <span className="text-xs text-slate-400 max-w-[280px] truncate">{currentDeckName || '8.2 一元一次不等式'}</span>
         <div className="ml-auto flex items-center gap-1">
           <Link to="/courseware" className="w-8 h-8 hover:bg-slate-100 flex items-center justify-center" title="最小化">
             <Minus className="w-4 h-4 text-slate-500" />
@@ -937,7 +1128,7 @@ export default function CoursewareEditor() {
       </div>
 
       <div className="h-11 bg-white border-b border-slate-100 flex items-center px-4 gap-5 text-sm">
-        <button className="text-slate-700 hover:text-brand-600">文件</button>
+        <button className="text-slate-700 hover:text-brand-600" onClick={replaceCoursewareFromFile}>文件</button>
         <button className="text-slate-700 hover:text-brand-600">插入</button>
         <button className="text-slate-700 hover:text-brand-600" onClick={() => { setRightTab('interact'); setInteractionPanelOpen(true) }}>互动</button>
         <button className="text-slate-700 hover:text-brand-600" onClick={() => { setRightTab('subject'); setInteractionPanelOpen(true) }}>学科工具</button>
@@ -1054,6 +1245,15 @@ export default function CoursewareEditor() {
             <Layers3 className="w-3.5 h-3.5 text-slate-500 mr-1.5" />
             <span className="font-semibold text-slate-700">第 {activeIndex + 1} 页 · {activeSlide.name}</span>
             <span className="ml-3 text-slate-400">{activeSlide.caption}</span>
+            {activeSlide?.pptxElements?.length > 0 && (
+              <button
+                className="ml-3 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                onClick={togglePptxRenderMode}
+                title={activeSlide.renderReason || '可在保真原图和可编辑层之间切换'}
+              >
+                {activeSlide.renderMode === 'editable' ? 'PPTX 可编辑层' : 'PPTX 原图保真'}
+              </button>
+            )}
             {selectedLayer?.kind === 'interaction' && (
               <button className="ml-auto text-brand-600 hover:underline" onClick={() => openInteractionConfig(selectedLayer)}>
                 配置互动
@@ -1068,9 +1268,26 @@ export default function CoursewareEditor() {
               onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragActive(false) }}
               onDrop={(event) => { setDragActive(false); handleDrop(event) }}
               className="relative w-full max-w-[800px] aspect-video bg-white border border-slate-200 rounded-lg shadow-soft overflow-hidden"
-              onPointerDown={() => setSelectedLayerId(null)}
+              onPointerDown={() => {
+                setSelectedLayerId(null)
+                setSelectedPptxElementId(null)
+                setEditingPptxElementId(null)
+              }}
             >
-              <SlideBase slide={activeSlide} pageNumber={activeIndex + 1} />
+              <SlideBase
+                slide={activeSlide}
+                pageNumber={activeIndex + 1}
+                interactivePptx
+                selectedPptxElementId={selectedPptxElementId}
+                editingPptxElementId={editingPptxElementId}
+                onPptxSelect={(index) => {
+                  setSelectedPptxElementId(index)
+                  if (index != null) setSelectedLayerId(null)
+                }}
+                onPptxEditingChange={setEditingPptxElementId}
+                onPptxElementChange={updatePptxElement}
+                onQuizPracticeQuestionAdd={updateQuizPracticeQuestion}
+              />
               {(activeSlide.layers || []).map((layer) => (
                 <Layer
                   key={layer.id}
@@ -1078,6 +1295,8 @@ export default function CoursewareEditor() {
                   selected={selectedLayerId === layer.id}
                   onSelect={() => {
                     setSelectedLayerId(layer.id)
+                    setSelectedPptxElementId(null)
+                    setEditingPptxElementId(null)
                   }}
                   onDragStart={startLayerDrag}
                   onResizeStart={startLayerResize}
@@ -1093,7 +1312,7 @@ export default function CoursewareEditor() {
                     </div>
                     <div>
                       <div className="text-lg font-bold">松开以插入互动模块到本页</div>
-                      <div className="mt-1 text-sm text-slate-500">支持随堂练、抽人回答、典型答案展示</div>
+                      <div className="mt-1 text-sm text-slate-500">支持随堂练、抽人回答</div>
                     </div>
                   </div>
                 </div>
@@ -1201,7 +1420,7 @@ export default function CoursewareEditor() {
                     <span className="text-emerald-500">已配置</span>
                   </div>
                 )) : (
-                  <div className="rounded-md border border-dashed border-blue-200 bg-white px-3 py-3 text-center text-xs text-slate-500">暂无互动，拖拽下方卡片到画布</div>
+                  <div className="rounded-md border border-dashed border-blue-200 bg-white px-3 py-3 text-center text-xs text-slate-500">暂无互动，点击随堂练 + 会在当前页后新建互动页</div>
                 )}
               </div>
             </div>
@@ -1233,10 +1452,11 @@ export default function CoursewareEditor() {
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation()
-                          addInteractionToCurrentPage(type)
+                          if (type === 'quiz') addInteractionAsPage(type)
+                          else addInteractionToCurrentPage(type)
                         }}
                         className="mt-1 w-7 h-7 rounded-md text-brand-500 hover:bg-white hover:text-brand-700 flex items-center justify-center"
-                        title="插入当前页"
+                        title={type === 'quiz' ? '在当前页后新建随堂练页' : '插入当前页'}
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -1298,20 +1518,86 @@ export default function CoursewareEditor() {
         </div>
       )}
 
+      {importProgress?.active && (
+        <ImportProgressOverlay progress={importProgress} />
+      )}
+
       {previewOpen && (
         <div className="fixed inset-0 z-40 bg-slate-950/60 flex items-center justify-center p-8" onMouseDown={(event) => event.target === event.currentTarget && setPreviewOpen(false)}>
-          <div className="w-[920px] max-w-full rounded-lg bg-white shadow-2xl overflow-hidden">
-            <div className="h-12 border-b border-slate-100 px-4 flex items-center">
-              <div className="font-semibold text-sm">课件预览 · 第 {activeIndex + 1} 页</div>
-              <span className="ml-3 text-xs text-slate-500">{slideBindLabels(activeSlide).join(' / ') || '无互动绑定'}</span>
-              <button onClick={() => setPreviewOpen(false)} className="ml-auto w-8 h-8 rounded-md hover:bg-slate-100 flex items-center justify-center">
+          <div className={cx(isQuizPreview ? 'w-[1120px]' : 'w-[960px]', 'max-w-full rounded-lg bg-white shadow-2xl overflow-hidden')}>
+            <div className="min-h-12 border-b border-slate-100 px-4 py-2 flex items-center gap-3">
+              <div className="font-semibold text-sm">课件预览 · 第 {safePreviewIndex + 1} / {slides.length} 页</div>
+              <span className="ml-3 min-w-0 truncate text-xs text-slate-500">{previewSlide?.caption || previewSlide?.name}</span>
+              {isQuizPreview && (
+                <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
+                  {[
+                    ['board', '白板端授课'],
+                    ['student', '学生端作答']
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      onClick={() => setPreviewAudience(value)}
+                      className={cx(
+                        'rounded-md px-3 py-1.5 transition',
+                        previewAudience === value ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <button onClick={() => setPreviewOpen(false)} className={cx(!isQuizPreview && 'ml-auto', 'w-8 h-8 rounded-md hover:bg-slate-100 flex items-center justify-center')}>
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-6 bg-slate-100">
-              <div className="relative mx-auto max-w-[820px] aspect-video bg-white rounded-lg border border-slate-200 overflow-hidden">
-                <SlideBase slide={activeSlide} pageNumber={activeIndex + 1} />
-                {(activeSlide.layers || []).map((layer) => <Layer key={layer.id} layer={layer} preview />)}
+              <div className={cx('relative mx-auto aspect-video bg-white rounded-lg border border-slate-200 overflow-hidden', isQuizPreview ? 'max-w-[980px]' : 'max-w-[820px]')}>
+                <SlideBase
+                  slide={previewSlide}
+                  pageNumber={safePreviewIndex + 1}
+                  preview
+                  audience={isQuizPreview ? previewAudience : 'courseware'}
+                />
+                {(previewSlide?.layers || []).map((layer) => <Layer key={layer.id} layer={layer} preview />)}
+              </div>
+              {isQuizPreview && (
+                <div className="mx-auto mt-3 max-w-[980px] rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs leading-5 text-slate-500">
+                  {previewAudience === 'board'
+                    ? '白板端预览展示授课播放态：老师可选择范围并推送，能看到待回收、已批阅和课堂状态。'
+                    : '学生端预览只展示作答视角：隐藏正确答案、推送范围和教师批阅控制。'}
+                </div>
+              )}
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <button
+                  className="btn-ghost h-9 px-3"
+                  disabled={safePreviewIndex <= 0}
+                  onClick={() => setPreviewIndex((index) => Math.max(0, index - 1))}
+                >
+                  上一页
+                </button>
+                <div className="flex min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto px-2">
+                  {slides.map((slide, index) => (
+                    <button
+                      key={slide.id}
+                      onClick={() => setPreviewIndex(index)}
+                      className={cx(
+                        'h-8 min-w-8 rounded-md border px-2 text-xs font-semibold',
+                        index === safePreviewIndex ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                      )}
+                      title={slide.caption || slide.name}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="btn-ghost h-9 px-3"
+                  disabled={safePreviewIndex >= slides.length - 1}
+                  onClick={() => setPreviewIndex((index) => Math.min(slides.length - 1, index + 1))}
+                >
+                  下一页
+                </button>
               </div>
             </div>
           </div>
@@ -1339,7 +1625,19 @@ export default function CoursewareEditor() {
   )
 }
 
-function SlideBase({ slide, pageNumber }) {
+function SlideBase({
+  slide,
+  pageNumber,
+  preview = false,
+  audience = 'editor',
+  interactivePptx = false,
+  selectedPptxElementId = null,
+  editingPptxElementId = null,
+  onPptxSelect,
+  onPptxEditingChange,
+  onPptxElementChange,
+  onQuizPracticeQuestionAdd
+}) {
   if (slide.videoUrl) {
     return (
       <div className="absolute inset-0 bg-slate-950">
@@ -1349,13 +1647,38 @@ function SlideBase({ slide, pageNumber }) {
       </div>
     )
   }
+  if (slide.renderMode === 'editable' && slide.pptxElements?.length) {
+    const size = slide.pptxSize || { width: 960, height: 540 }
+    const targetWidth = preview ? 820 : 800
+    const scale = targetWidth / Math.max(1, size.width)
+    return (
+      <div className="absolute inset-0 overflow-hidden bg-white">
+        <PptxSlideRenderer
+          elements={slide.pptxElements}
+          size={size}
+          fill={slide.pptxFill}
+          scale={scale}
+          pageKey={slide.id || pageNumber}
+          interactive={interactivePptx && !preview}
+          fidelityOverlay={false}
+          selectedId={selectedPptxElementId}
+          editingId={editingPptxElementId}
+          onSelect={onPptxSelect}
+          onEditingChange={onPptxEditingChange}
+          onElementChange={onPptxElementChange}
+        />
+      </div>
+    )
+  }
   if (slide.bgImage) {
     return (
       <div className="absolute inset-0 bg-white">
         <img src={slide.bgImage} alt={slide.name} draggable={false} className="w-full h-full object-contain" />
-        <div className="absolute bottom-3 right-4 text-[40px] font-black leading-none text-brand-50/80">{String(pageNumber).padStart(2, '0')}</div>
       </div>
     )
+  }
+  if (slide.kind === 'quizPractice') {
+    return <QuizPracticeSlide slide={slide} pageNumber={pageNumber} onQuestionAdd={onQuizPracticeQuestionAdd} preview={preview} audience={audience} />
   }
   return (
     <div className="absolute inset-0 p-9">
@@ -1414,7 +1737,351 @@ function SlideBase({ slide, pageNumber }) {
   )
 }
 
+function ImportProgressOverlay({ progress }) {
+  const percent = Number.isFinite(progress.percent) ? Math.max(0, Math.min(100, progress.percent)) : 0
+  const hasPageProgress = progress.total > 0
+  return (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/45 p-6 backdrop-blur-sm">
+      <div className="w-[460px] overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-center gap-4 border-b border-slate-100 px-5 py-4">
+          <div className="grid h-12 w-12 place-items-center rounded-full bg-brand-50 text-brand-600">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-base font-black text-slate-900">正在导入课件</div>
+            <div className="mt-1 truncate text-xs text-slate-500">{progress.fileName || '等待选择本地文件'}</div>
+          </div>
+        </div>
+        <div className="px-5 py-4">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-bold text-slate-800">{progress.stageText || '处理中'}</span>
+            <span className="font-black text-brand-600">{percent}%</span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-brand-600 transition-all duration-300" style={{ width: `${percent}%` }} />
+          </div>
+          <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+            {progress.detail || '正在处理文件，请稍等'}
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="rounded-lg border border-slate-100 bg-white px-2 py-2">
+              <div className="font-black text-slate-900">{progress.stage || '-'}</div>
+              <div className="mt-1 text-slate-400">阶段</div>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-white px-2 py-2">
+              <div className="font-black text-slate-900">{hasPageProgress ? `${progress.current}/${progress.total}` : '-'}</div>
+              <div className="mt-1 text-slate-400">页数</div>
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-white px-2 py-2">
+              <div className="font-black text-slate-900">{progress.fileName ? '已选择' : '待选择'}</div>
+              <div className="mt-1 text-slate-400">文件</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function QuizPracticeSlide({ slide, pageNumber, onQuestionAdd, preview, audience = 'editor' }) {
+  const [pushDialogOpen, setPushDialogOpen] = useState(false)
+  const addedQuestion = (slide.quizQuestions || []).find((question) => question.label === slide.addedQuizQuestionType)
+  const previewQuestion = preview && (audience === 'board' || audience === 'student')
+    ? addedQuestion || (slide.quizQuestions || [])[0]
+    : addedQuestion
+  const isStudentPreview = preview && audience === 'student'
+  const isBoardPreview = preview && audience === 'board'
+  const handleQuestionAdd = (questionType) => {
+    onQuestionAdd?.(questionType)
+    setPushDialogOpen(false)
+  }
+  return (
+    <div className="absolute inset-0 overflow-hidden bg-[#f6f9ff] p-3 text-slate-900">
+      <div className={cx('flex items-center justify-between rounded-xl border border-slate-100 bg-white shadow-[0_10px_24px_rgba(15,23,42,0.08)]', previewQuestion ? 'px-4 py-2.5' : 'px-5 py-4')}>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className={cx('grid place-items-center rounded-full bg-brand-600 text-white shadow-[0_8px_18px_rgba(37,99,235,0.28)]', previewQuestion ? 'h-10 w-10' : 'h-12 w-12')}>
+            <FileText className={previewQuestion ? 'h-5 w-5' : 'h-6 w-6'} />
+          </div>
+          <div className="min-w-0">
+            <div className={cx('font-black tracking-tight text-slate-900', previewQuestion ? 'text-[20px]' : 'text-[24px]')}>{slide.title}</div>
+            <div className={cx('truncate text-slate-600', previewQuestion ? 'mt-0.5 text-sm' : 'mt-1 text-base')}>比较 2x + 3 与 7 的大小关系，并说明理由。</div>
+          </div>
+        </div>
+        <div className={cx('rounded-lg bg-slate-50 font-semibold text-slate-600', previewQuestion ? 'px-3 py-1.5 text-[11px]' : 'px-4 py-2 text-xs')}>
+          {isStudentPreview ? '学生端不显示答案' : '题目始终显示，可收起'}
+        </div>
+      </div>
+
+      <div className={cx('rounded-xl border border-slate-100 bg-white shadow-[0_10px_24px_rgba(15,23,42,0.07)]', previewQuestion ? 'mt-3 px-5 py-4' : 'mt-4 px-8 py-8')}>
+        {previewQuestion ? (
+          isStudentPreview ? (
+            <QuizStudentQuestionPanel question={previewQuestion} />
+          ) : (
+            <QuizAddedQuestionPanel
+              question={previewQuestion}
+              onChange={() => !preview && setPushDialogOpen(true)}
+              audience={isBoardPreview ? 'board' : 'editor'}
+              preview={preview}
+            />
+          )
+        ) : (
+          <div className="grid min-h-[260px] place-items-center text-center">
+            <div>
+              <div className="relative mx-auto grid h-24 w-24 place-items-center rounded-full bg-brand-50">
+                <div className="grid h-14 w-16 place-items-center rounded-lg bg-brand-600 text-white shadow-lg">
+                  <FileText className="h-8 w-8" />
+                </div>
+              </div>
+              <div className="mt-5 flex items-center justify-center gap-2 text-2xl font-black text-slate-900">
+                <span>准备推送题目给学生</span>
+                <Send className="h-7 w-7 -rotate-12 text-brand-500" />
+              </div>
+              <div className="mt-2 text-sm text-slate-500">编辑期先添加题目，授课时再选择范围并推送给学生。</div>
+              <div className="mt-8 flex items-center justify-center gap-5">
+                <button
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={() => setPushDialogOpen(true)}
+                  className="inline-flex h-12 min-w-48 items-center justify-center gap-2 rounded-lg bg-brand-600 px-6 text-base font-bold text-white shadow-[0_12px_24px_rgba(37,99,235,0.26)]"
+                >
+                  <Send className="h-5 w-5" /> 添加题目
+                </button>
+                <button
+                  onPointerDown={(event) => event.stopPropagation()}
+                  className="inline-flex h-12 min-w-48 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-6 text-base font-bold text-brand-600"
+                >
+                  <Play className="h-5 w-5" /> 预览学生端
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {pushDialogOpen && (
+        <QuizPushDialog
+          typeOptions={slide.quizTypeOptions || []}
+          initialType={slide.addedQuizQuestionType || '选择题'}
+          onClose={() => setPushDialogOpen(false)}
+          onConfirm={handleQuestionAdd}
+        />
+      )}
+
+      <div className="absolute bottom-3 right-5 text-[36px] font-black leading-none text-brand-100">{String(pageNumber).padStart(2, '0')}</div>
+    </div>
+  )
+}
+
+function QuizStudentQuestionPanel({ question }) {
+  const isChoice = question.type === 'choice'
+  return (
+    <div className="grid min-h-[244px] grid-cols-[1fr_226px] gap-4">
+      <div className={cx('rounded-xl border p-3', isChoice ? 'border-blue-100 bg-blue-50/35' : 'border-emerald-100 bg-emerald-50/35')}>
+        <div className="flex items-center justify-between">
+          <div className={cx('rounded-full px-3.5 py-1 text-sm font-black text-white', isChoice ? 'bg-blue-600' : 'bg-emerald-600')}>
+            01 · {question.label}
+          </div>
+          <div className="text-sm font-bold text-slate-400">{isChoice ? '选择后提交' : '手写后提交'}</div>
+        </div>
+        <div className="mt-3 text-[20px] font-black text-slate-900">{question.title}</div>
+        <div className="mt-1.5 text-sm leading-5 text-slate-700">{question.stem}</div>
+        {isChoice ? (
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {question.options.map((option) => (
+              <div key={option} className="rounded-lg border border-slate-100 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 shadow-sm">{option}</div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-4 h-[92px] rounded-lg border border-dashed border-emerald-200 bg-white p-3">
+            <div className="h-full rounded bg-[linear-gradient(#e2e8f0_1px,transparent_1px)] bg-[length:100%_20px]" />
+          </div>
+        )}
+        <div className="mt-3 rounded-lg border border-slate-100 bg-white/85 px-3 py-2 text-xs leading-5 text-slate-500">
+          学生端仅显示题干与作答区，提交前不展示正确答案、参考要点和教师批阅统计。
+        </div>
+      </div>
+      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+        <div className="rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-center text-sm font-black text-brand-700">学生端 · 待作答</div>
+        <div className="mt-3 space-y-2 text-sm text-slate-600">
+          <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+            <div className="font-black text-slate-800">当前进度</div>
+            <div className="mt-1">未提交，等待学生作答</div>
+          </div>
+          <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+            <div className="font-black text-slate-800">课堂状态</div>
+            <div className="mt-1">老师推送后进入本页</div>
+          </div>
+          <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+            <div className="font-black text-slate-800">可用操作</div>
+            <div className="mt-1">{isChoice ? '选择答案并提交' : '手写过程并提交'}</div>
+          </div>
+        </div>
+        <button className="mt-3 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white shadow-[0_10px_20px_rgba(37,99,235,0.22)]">
+          提交答案
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function QuizAddedQuestionPanel({ question, onChange, audience = 'editor', preview = false }) {
+  const isChoice = question.type === 'choice'
+  const isBoard = audience === 'board'
+  const hidePublicAnswer = isBoard
+  return (
+    <div className="grid min-h-[244px] grid-cols-[1fr_246px] gap-4">
+      <div className={cx('rounded-xl border p-3', isChoice ? 'border-blue-100 bg-blue-50/35' : 'border-emerald-100 bg-emerald-50/35')}>
+        <div className="flex items-center justify-between">
+          <div className={cx('rounded-full px-3.5 py-1 text-sm font-black text-white', isChoice ? 'bg-blue-600' : 'bg-emerald-600')}>
+            01 · {question.label}
+          </div>
+          <div className="text-sm font-bold text-slate-400">{isChoice ? '自动判分' : '手写回收'}</div>
+        </div>
+        <div className="mt-3 text-[20px] font-black text-slate-900">{question.title}</div>
+        <div className="mt-1.5 text-sm leading-5 text-slate-700">{question.stem}</div>
+        {isChoice ? (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {question.options.map((option) => (
+              <div key={option} className="rounded-lg border border-white bg-white px-3 py-2 text-sm font-bold text-slate-700 shadow-sm">{option}</div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-3 h-[66px] rounded-lg border border-dashed border-emerald-200 bg-white p-3">
+            <div className="h-full rounded bg-[linear-gradient(#e2e8f0_1px,transparent_1px)] bg-[length:100%_18px]" />
+          </div>
+        )}
+        {hidePublicAnswer ? (
+          <div className="mt-3 rounded-lg border border-white bg-white/90 px-3 py-2 text-[11px] leading-4 text-slate-500">
+            白板端是教室大屏，仅展示题目与作答入口；正确答案、参考要点和批阅结论在讲评阶段由老师手动展开。
+          </div>
+        ) : (
+          <div className="mt-3 rounded-lg border border-white bg-white/90 px-3 py-1.5">
+            <div className="text-xs font-black text-slate-800">{question.answer}</div>
+            <div className="mt-0.5 text-[11px] leading-4 text-slate-500">{question.hint}</div>
+          </div>
+        )}
+      </div>
+      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+        <div className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-center text-sm font-black text-emerald-700">
+          {isBoard ? '白板端 · 待推送' : '随堂练 · 待推送'}
+        </div>
+        <div className="mt-3 space-y-2 text-sm text-slate-600">
+          {isBoard && (
+            <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+              <div className="font-black text-slate-800">推送范围</div>
+              <div className="mt-1">全班 45 人 · 可改为指定/随机</div>
+            </div>
+          )}
+          <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+            <div className="font-black text-slate-800">当前题型</div>
+            <div className="mt-1 text-brand-700">{question.label}</div>
+          </div>
+          <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+            <div className="font-black text-slate-800">{isBoard ? '课堂状态' : '编辑状态'}</div>
+            <div className="mt-1">{isBoard ? '待推送 · 已连接 45 人' : '已加入课件，授课时再推送'}</div>
+          </div>
+          <div className="rounded-lg bg-white px-3 py-2 shadow-sm">
+            <div className="font-black text-slate-800">{isBoard ? '回收看板' : '回收方式'}</div>
+            <div className="mt-1">{isBoard ? '提交后显示人数与分布，答案讲评手动展开' : isChoice ? '自动判分，统计选项分布' : '手写回收，支持后续 AI 批阅'}</div>
+          </div>
+        </div>
+        {isBoard ? (
+          <div className="mt-3 grid gap-2">
+            <button className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white shadow-[0_10px_20px_rgba(37,99,235,0.24)]">
+              <Send className="h-4 w-4" /> 推送题目给学生
+            </button>
+            <div className="grid grid-cols-3 gap-1 text-center text-[10px] font-bold text-slate-500">
+              <div className="rounded bg-white py-1">0 已交</div>
+              <div className="rounded bg-white py-1">{isChoice ? '0 已批' : '0 待批'}</div>
+              <div className="rounded bg-white py-1">0 异常</div>
+            </div>
+          </div>
+        ) : (
+          <button
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onChange}
+            disabled={preview}
+            className={cx(
+              'mt-3 w-full rounded-lg border border-brand-200 bg-white px-4 py-2 text-sm font-bold text-brand-600',
+              preview ? 'cursor-default opacity-70' : 'hover:bg-brand-50'
+            )}
+          >
+            更换题型
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function QuizPushDialog({ typeOptions, initialType, onClose, onConfirm }) {
+  const [selectedType, setSelectedType] = useState(initialType)
+  const selectableTypes = new Set(['选择题', '手写题'])
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/35 p-4">
+      <div className="w-[720px] rounded-xl bg-white shadow-2xl">
+        <div className="flex h-14 items-center border-b border-slate-100 px-5">
+          <div>
+            <div className="text-base font-black text-slate-900">选择题型与添加范围</div>
+            <div className="text-xs text-slate-500">编辑期确认添加题目，授课期再执行真实推送</div>
+          </div>
+          <button onClick={onClose} className="ml-auto grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-100">
+            <X className="h-4 w-4 text-slate-500" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-[1.1fr_1fr] gap-4 p-5">
+          <div>
+            <div className="text-sm font-bold text-slate-800">题型配置</div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {typeOptions.map((type) => {
+                const enabled = selectableTypes.has(type)
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    disabled={!enabled}
+                    onClick={() => enabled && setSelectedType(type)}
+                    className={cx(
+                      'rounded-lg border px-3 py-2.5 text-left text-sm font-bold transition',
+                      selectedType === type ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-slate-50 text-slate-500',
+                      enabled ? 'hover:border-brand-300 hover:bg-brand-50/70' : 'cursor-not-allowed opacity-70'
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>{type}</span>
+                      {selectedType === type && <CheckCircle2 className="h-4 w-4" />}
+                    </div>
+                    <div className="mt-1 text-[11px] font-normal">{enabled ? '可添加到当前页' : '后续可加入'}</div>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-sm font-bold text-slate-800">添加范围</div>
+            <div className="mt-3 space-y-2">
+              {['推送到全班', '选择指定学生', '随机抽取学生'].map((range, index) => (
+                <div key={range} className={cx('rounded-lg border p-3 text-center', index === 0 ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600')}>
+                  <div className="text-2xl font-black">{index === 0 ? '45' : index === 1 ? '自选' : '6'}</div>
+                  <div className="mt-1 text-xs font-bold">{range.replace('推送', '预设')}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex h-14 items-center justify-between border-t border-slate-100 px-5">
+          <button onClick={onClose} className="rounded-lg border border-slate-200 px-5 py-2 text-sm font-bold text-slate-600">取消</button>
+          <button onClick={() => onConfirm(selectedType)} className="rounded-lg bg-brand-600 px-6 py-2 text-sm font-bold text-white">确认添加</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange, onConfig, preview }) {
+  const isBareVisualMedia = layer.kind === 'media' && (layer.mediaType === 'image' || layer.mediaType === 'video') && layer.mediaUrl
   const style = {
     left: layer.x,
     top: layer.y,
@@ -1423,7 +2090,7 @@ function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange
   }
   const common = cx(
     'absolute z-10 rounded-lg border shadow-[0_8px_22px_rgba(15,23,42,0.12)]',
-    selected && !preview ? 'ring-2 ring-brand-300 ring-offset-2' : ''
+    selected && !preview && !isBareVisualMedia ? 'ring-2 ring-brand-300 ring-offset-2' : ''
   )
 
   const stop = (event) => {
@@ -1441,28 +2108,36 @@ function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange
   }
 
   if (layer.kind === 'media') {
+    const MediaIcon = layer.mediaType === 'audio' ? Music : layer.mediaType === 'video' ? Video : ImageIcon
     return (
-      <div data-layer-id={layer.id} style={style} onPointerDown={stop} className={cx(common, 'overflow-hidden border-slate-300 bg-white')}>
+      <div
+        data-layer-id={layer.id}
+        style={style}
+        onPointerDown={stop}
+        className={cx(
+          common,
+          isBareVisualMedia
+            ? 'border-transparent bg-transparent p-0 text-center text-xs text-slate-500 grid place-items-center shadow-none'
+            : 'border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500 grid place-items-center'
+        )}
+      >
         {!preview && <DragHandle layer={layer} onDragStart={onDragStart} />}
         {!preview && selected && <ResizeHandle layer={layer} onResizeStart={onResizeStart} />}
-        {layer.src ? (
-          layer.mediaType === 'image' ? (
-            <img src={layer.src} alt={layer.title} draggable={false} className="h-full w-full object-contain bg-slate-50" />
-          ) : layer.mediaType === 'video' ? (
-            <video src={layer.src} controls className="h-full w-full bg-black" />
-          ) : (
-            <div className="flex h-full w-full flex-col justify-center gap-1 bg-slate-50 px-3">
-              <div className="truncate text-[11px] font-semibold text-slate-600">{layer.title}</div>
-              <audio src={layer.src} controls className="w-full" />
-            </div>
-          )
+        {layer.mediaType === 'image' && layer.mediaUrl ? (
+          <img src={layer.mediaUrl} alt={layer.fileName || layer.title} draggable={false} className="h-full w-full rounded object-contain" />
+        ) : layer.mediaType === 'audio' && layer.mediaUrl ? (
+          <div className="w-full">
+            <Music className="mx-auto mb-2 h-5 w-5 text-brand-500" />
+            <div className="mb-2 truncate font-semibold text-slate-700">{layer.fileName || layer.title}</div>
+            <audio src={layer.mediaUrl} controls className="w-full" />
+          </div>
+        ) : layer.mediaType === 'video' && layer.mediaUrl ? (
+          <video src={layer.mediaUrl} controls className="h-full w-full rounded bg-black object-contain" />
         ) : (
-          <div className="grid h-full w-full place-items-center p-3 text-center text-xs text-slate-500">
-            <div>
-              <ImageIcon className="mx-auto mb-2 h-6 w-6 text-slate-400" />
-              <div className="font-semibold text-slate-700">{layer.title}</div>
-              <div className="mt-1">{layer.body}</div>
-            </div>
+          <div>
+            <MediaIcon className="mx-auto mb-2 h-6 w-6 text-slate-400" />
+            <div className="font-semibold text-slate-700">{layer.title}</div>
+            <div className="mt-1">{layer.body}</div>
           </div>
         )}
       </div>

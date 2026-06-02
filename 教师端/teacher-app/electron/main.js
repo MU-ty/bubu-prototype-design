@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+﻿import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import Store from 'electron-store'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -12,6 +12,7 @@ const store = new Store({ name: 'bubu-teacher-workspace' })
 
 const isDev = process.env.VITE_DEV_SERVER_URL
 const isSmokeTest = process.argv.includes('--smoke-test')
+const isPocSmoke = process.argv.includes('--poc-pptx-smoke')
 
 function createWindow() {
   const mainWindow = new BrowserWindow({
@@ -35,13 +36,6 @@ function createWindow() {
     if (!isSmokeTest) mainWindow.show()
   })
 
-  if (isDev) {
-    mainWindow.loadURL(isDev)
-    mainWindow.webContents.openDevTools({ mode: 'detach' })
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
-  }
-
   if (isSmokeTest) {
     mainWindow.webContents.once('did-finish-load', async () => {
       const smokeResult = await mainWindow.webContents.executeJavaScript(`
@@ -56,12 +50,57 @@ function createWindow() {
     })
   }
 
+  if (isPocSmoke) {
+    const watchdog = setTimeout(() => {
+      console.error('[poc-smoke-error] timeout')
+      process.exitCode = 1
+      app.quit()
+    }, 120000)
+    mainWindow.webContents.once('did-finish-load', async () => {
+      try {
+        const filesJson = JSON.stringify(String(process.env.POC_SMOKE_FILES || '').split('|').filter(Boolean))
+        const script = `
+          new Promise(async (resolve, reject) => {
+            const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+            const files = ${filesJson}
+            for (let i = 0; i < 100 && !window.__loadPptx; i++) await sleep(100)
+            if (!window.__loadPptx) return reject(new Error('__loadPptx not ready hash=' + location.hash + ' text=' + (document.body.innerText || '').slice(0, 200)))
+            const out = []
+            for (let i = 0; i < files.length; i++) {
+              const file = files[i]
+              await window.__loadPptx(file)
+              await sleep(1500)
+              const text = document.body.innerText || ''
+              const capture = await window.bubuDesktop.debugCapture('poc-smoke-' + (i + 1))
+              out.push({ file, loaded: text.includes('/'), hasCanvas: !!document.querySelector('[style*="transform"]'), capture, text: text.slice(0, 300) })
+            }
+            resolve(JSON.stringify(out))
+          })
+        `
+        const result = await mainWindow.webContents.executeJavaScript(script)
+        console.log(`[poc-smoke] ${result}`)
+      } catch (error) {
+        console.error('[poc-smoke-error]', error?.stack || error)
+        process.exitCode = 1
+      } finally {
+        clearTimeout(watchdog)
+        app.quit()
+      }
+    })
+  }
+
+  if (isDev) {
+    mainWindow.loadURL(isDev)
+    mainWindow.webContents.openDevTools({ mode: 'detach' })
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), isPocSmoke ? { hash: '/poc-pptx' } : undefined)
+  }
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
     return { action: 'deny' }
   })
 
-  // 渲染进程崩溃自动恢复：白屏时自动重载，短时间内多次崩溃才提示用户（防重载死循环）
   const wc = mainWindow.webContents
   let reloadCount = 0
   let resetTimer = null
@@ -71,8 +110,7 @@ function createWindow() {
   })
   wc.on('render-process-gone', (_event, details) => {
     console.error('[render-process-gone]', details.reason, details.exitCode)
-    if (details.reason === 'clean-exit') return
-    if (mainWindow.isDestroyed()) return
+    if (details.reason === 'clean-exit' || mainWindow.isDestroyed()) return
     if (reloadCount < 3) {
       reloadCount++
       console.warn(`[recovery] 渲染进程崩溃，自动重载 (${reloadCount}/3)`)
@@ -83,11 +121,10 @@ function createWindow() {
   })
   wc.on('unresponsive', () => { console.warn('[unresponsive] 页面无响应') })
   wc.on('did-fail-load', (_event, code, desc, url) => {
-    if (code === -3) return // 用户主动取消，忽略
+    if (code === -3) return
     console.error('[did-fail-load]', code, desc, url)
   })
 }
-
 app.whenReady().then(() => {
   createWindow()
 
@@ -131,6 +168,24 @@ ipcMain.handle('dialog:open-courseware', async () => {
   return { filePath, fileName: path.basename(filePath), ext: path.extname(filePath).slice(1).toLowerCase(), size }
 })
 
+ipcMain.handle('dialog:open-media', async (_event, mediaType = 'image') => {
+  const filtersByType = {
+    image: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'] }],
+    audio: [{ name: '音频', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'] }],
+    video: [{ name: '视频', extensions: ['mp4', 'mov', 'avi', 'mkv', 'webm'] }]
+  }
+  const result = await dialog.showOpenDialog({
+    title: mediaType === 'audio' ? '选择音频文件' : mediaType === 'video' ? '选择视频文件' : '选择图片文件',
+    properties: ['openFile'],
+    filters: filtersByType[mediaType] || filtersByType.image
+  })
+  if (result.canceled || result.filePaths.length === 0) return null
+  const filePath = result.filePaths[0]
+  let size = 0
+  try { size = fs.statSync(filePath).size } catch {}
+  return { filePath, fileName: path.basename(filePath), ext: path.extname(filePath).slice(1).toLowerCase(), size }
+})
+
 ipcMain.handle('dialog:save-snapshot', async (_event, defaultName = 'bubu-snapshot.png') => {
   const result = await dialog.showSaveDialog({
     title: '保存课堂截图',
@@ -164,7 +219,7 @@ ipcMain.handle('window:print', (event) => {
 })
 
 const SOFFICE_PATH = process.env.SOFFICE_PATH || 'C:\\Program Files\\LibreOffice\\program\\soffice.exe'
-const READABLE_EXTENSIONS = new Set(['.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx', '.pdf', '.mp4', '.mov', '.avi', '.mkv', '.png', '.jpg', '.jpeg'])
+const READABLE_EXTENSIONS = new Set(['.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx', '.pdf', '.mp4', '.mov', '.avi', '.mkv', '.webm', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg', '.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac'])
 const OFFICE_EXTENSIONS = new Set(['.ppt', '.pptx', '.doc', '.docx', '.xls', '.xlsx'])
 
 function assertReadableCourseware(filePath, allowed = READABLE_EXTENSIONS) {
@@ -207,14 +262,13 @@ ipcMain.handle('file:read-bytes', async (_event, filePath) => {
   return fs.readFileSync(filePath)
 })
 
-// 调试用：Electron 原生整窗截图（绕开外部截图管线），存临时 PNG 返回路径
 ipcMain.handle('debug:capture', async (event, name = 'poc-capture') => {
   const win = BrowserWindow.fromWebContents(event.sender)
   if (!win) return null
-  const img = await win.webContents.capturePage()
-  const p = path.join(os.tmpdir(), `${String(name).replace(/[^\w-]/g, '')}.png`)
-  fs.writeFileSync(p, img.toPNG())
-  return p
+  const image = await win.webContents.capturePage()
+  const filePath = path.join(os.tmpdir(), `${String(name).replace(/[^\w-]/g, '')}.png`)
+  fs.writeFileSync(filePath, image.toPNG())
+  return filePath
 })
 
 ipcMain.handle('office:to-pdf', async (_event, filePath) => {

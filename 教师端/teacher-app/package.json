@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "electron-store": "^11.0.2",
+    "jszip": "^3.10.1",
     "lucide-react": "^0.460.0",
     "pdfjs-dist": "^6.0.227",
     "pptxtojson": "^2.0.4",
