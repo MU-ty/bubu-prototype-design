@@ -137,8 +137,9 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
         }
         const viewId = stripViewMap[item.id]
         if (item.id === resolvedActiveId && item.id !== 'home') {
+          // 再点已激活项 = 关闭弹层露出背后的「课件播放界面」(C02)，不跳桌面/白板
           runtime.actions.closeStripPanel(item.id)
-          sceneContext.navigateToView?.('B01', { returnViewId: viewId })
+          sceneContext.navigateToView?.('C02', { returnViewId: viewId })
           return
         }
         runtime.actions.openStripPanel(item.id)
@@ -334,7 +335,7 @@ function RuntimeFloatingBallOverlay({ runtime }) {
       data-tool-panel-open={String(Boolean(runtime.state.toolPanelOpen))}
       data-active-tool={runtime.state.activeTool ?? 'pen'}
     >
-      <RuntimeInkLayer tool={inkTool} />
+      <RuntimeInkLayer tool={inkTool} color={runtime.state.inkStyle?.color} width={runtime.state.inkStyle?.width} />
       {ringOpen ? (
         <div
           className="wb-runtime-radial-anchor"
@@ -347,7 +348,10 @@ function RuntimeFloatingBallOverlay({ runtime }) {
             activeId={activeTool}
             callbacks={{
               onToolSelect: callbacks.onToolSelect,
-              onSecondarySelect: () => handleCenterClick(),
+              onSecondarySelect: (parentId, itemId, label) =>
+                runtime.actions.dispatch({ type: 'BALL_SUBTOOL_SELECT', parentId, itemId, label }),
+              onTertiarySelect: (kind, value) =>
+                runtime.actions.dispatch({ type: 'SET_INK_STYLE', ...(kind === 'color' ? { color: value } : { width: value }) }),
               onCenterClick: handleCenterClick,
             }}
           />
@@ -441,7 +445,7 @@ const sceneRenderers = {
               ...props.callbacks,
               onClose: () => {
                 runtime.actions.closeStripPanel('teacher')
-                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+                sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
               },
             }}
           />
@@ -461,7 +465,7 @@ const sceneRenderers = {
               ...props.callbacks,
               onClose: () => {
                 runtime.actions.closeStripPanel('cloud')
-                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+                sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
               },
             }}
             onOpenCourseware={({ mode } = {}) => {
@@ -484,7 +488,7 @@ const sceneRenderers = {
               ...props.callbacks,
               onClose: () => {
                 runtime.actions.closeStripPanel('textbook')
-                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+                sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
               },
             }}
           />
@@ -504,7 +508,7 @@ const sceneRenderers = {
               ...props.callbacks,
               onClose: () => {
                 runtime.actions.closeStripPanel('classroom')
-                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+                sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
               },
             }}
           />
@@ -520,7 +524,7 @@ const sceneRenderers = {
           callbacks={{
             onClose: () => {
               runtime.actions.closeStripPanel('component')
-              sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+              sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
             },
           }}
         />
@@ -550,7 +554,7 @@ const sceneRenderers = {
           callbacks={{
             onClose: () => {
               runtime.actions.closeStripPanel('dismiss')
-              sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+              sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
             },
           }}
         />

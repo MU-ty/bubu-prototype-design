@@ -184,7 +184,7 @@ export default function HomeView({ data = homeData, uiState = {}, callbacks = {}
         </div>
       </div>
 
-      <BallRadial className="wb-radial--home" />
+      {!isRuntime && <BallRadial className="wb-radial--home" />}
     </div>
   )
 }

@@ -295,6 +295,7 @@ function serializeRuntimeState(state) {
     floatingBall: state.floatingBall,
     floatingToolState: state.floatingToolState,
     activeTool: state.activeTool,
+    inkStyle: state.inkStyle,
     ballOpen: state.ballOpen,
     toolPanelOpen: state.toolPanelOpen,
     captureStatus: state.captureStatus,
@@ -391,6 +392,7 @@ function restoreRuntimeState(baseState) {
     clearedPage: snapshot.clearedPage ?? baseState.clearedPage,
     savedCaptures: Array.isArray(snapshot.savedCaptures) ? snapshot.savedCaptures : baseState.savedCaptures,
     activeTool: snapshot.activeTool ?? baseState.activeTool,
+    inkStyle: snapshot.inkStyle ?? baseState.inkStyle,
     ballOpen: snapshot.ballOpen ?? baseState.ballOpen,
     toolPanelOpen: snapshot.toolPanelOpen ?? baseState.toolPanelOpen,
     captureStatus: snapshot.captureStatus ?? baseState.captureStatus,
@@ -595,6 +597,7 @@ const baseInitialState = {
     },
   },
   activeTool: 'pen',
+  inkStyle: { color: '#2f6bff', width: 3 },
   floatingToolState: getFloatingToolState('pen'),
   ballOpen: false,
   toolPanelOpen: false,
@@ -1685,6 +1688,26 @@ function reducer(state, event) {
           },
         },
         apiStatus: 'whiteboard opened',
+      }
+    case 'SET_INK_STYLE':
+      // 三环：设置笔迹颜色/粗细，环保持展开，不收起
+      return {
+        ...state,
+        inkStyle: {
+          ...(state.inkStyle ?? { color: '#2f6bff', width: 3 }),
+          ...(event.color ? { color: event.color } : {}),
+          ...(event.width ? { width: event.width } : {}),
+        },
+        toast: event.color ? '已切换笔迹颜色' : '已调整笔迹粗细',
+      }
+    case 'BALL_SUBTOOL_SELECT':
+      // 二环子项（学科/笔型/板擦模式等）：保持环展开并给反馈，不收起不跳屏
+      return {
+        ...state,
+        ballOpen: true,
+        toolPanelOpen: true,
+        activeSubtool: { parent: event.parentId, id: event.itemId },
+        toast: event.label ? `已选择「${event.label}」` : '已选择子工具',
       }
     case 'SELECT_TOOL':
       const nextCaptureTask = event.tool === 'capture'

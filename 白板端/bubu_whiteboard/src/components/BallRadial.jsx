@@ -132,7 +132,7 @@ export default function BallRadial({
                 type="button"
                 className={`${secCls} ${item.active ? 'is-active' : ''} ${item.danger ? 'is-danger' : ''}`}
                 style={{ transform: `translate(${x}px, ${y}px)` }}
-                onClick={() => callbacks.onSecondarySelect?.(activeId, item.id)}
+                onClick={() => callbacks.onSecondarySelect?.(activeId, item.id, item.label)}
               >
                 <Icon aria-hidden="true" style={item.tone && !item.active ? { color: item.tone } : undefined} />
                 <span>{item.label}</span>
@@ -151,14 +151,15 @@ export default function BallRadial({
           </svg>
           {ballPenColors.map((c, i) => {
             const { x, y } = polar(terAngles[i], TER_BTN)
+            const isSpecialColor = ['palette', 'custom', 'picker'].includes(c.tone)
             return (
-              <span key={c.id} className={`wb-radial-dot ${c.active ? 'is-active' : ''} ${c.tone === 'palette' ? 'is-palette' : ''} ${c.tone === 'custom' ? 'is-custom' : ''} ${c.tone === 'picker' ? 'is-picker' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, ...(!['palette', 'custom', 'picker'].includes(c.tone) ? { background: c.tone } : {}) }} />
+              <span key={c.id} role="button" className={`wb-radial-dot ${c.active ? 'is-active' : ''} ${c.tone === 'palette' ? 'is-palette' : ''} ${c.tone === 'custom' ? 'is-custom' : ''} ${c.tone === 'picker' ? 'is-picker' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, cursor: 'pointer', ...(!isSpecialColor ? { background: c.tone } : {}) }} onClick={() => { if (!isSpecialColor) callbacks.onTertiarySelect?.('color', c.tone) }} />
             )
           })}
           {ballStrokes.map((s, i) => {
             const { x, y } = polar(terAngles[ballPenColors.length + i], TER_BTN)
             return (
-              <span key={s.id} className={`wb-radial-stroke ${s.active ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+              <span key={s.id} role="button" className={`wb-radial-stroke ${s.active ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, cursor: 'pointer' }} onClick={() => callbacks.onTertiarySelect?.('width', s.w)}>
                 <i style={{ height: `${s.w}px` }} />
               </span>
             )
@@ -177,7 +178,7 @@ export default function BallRadial({
             const Icon = iconMap[item.icon] ?? Ellipsis
             const { x, y } = polar(moreTerAngles[i], MORE_TER.btn)
             return (
-              <button key={item.id} type="button" className={`wb-radial-mode wb-radial-mode--more ${item.active ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+              <button key={item.id} type="button" className={`wb-radial-mode wb-radial-mode--more ${item.active ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)` }} onClick={() => callbacks.onSecondarySelect?.('more', item.id, item.label)}>
                 <Icon aria-hidden="true" style={item.tone && !item.active ? { color: item.tone } : undefined} />
                 <span>{item.label}</span>
               </button>
