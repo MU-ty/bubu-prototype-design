@@ -88,6 +88,34 @@ class BubuStudentApp extends StatelessWidget {
       );
     }
 
+    void replaceWithHomeworkHome(BuildContext navContext) {
+      Navigator.of(navContext).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => const TabletFrame(child: AppShell(initialTab: 2)),
+        ),
+      );
+    }
+
+    Widget wrongBookHome(BuildContext navContext, {VoidCallback? onBack}) {
+      return WrongBookPage(
+        onBack: onBack ?? () => replaceWithHomeworkHome(navContext),
+      );
+    }
+
+    Widget wrongBookDetail(BuildContext navContext, {VoidCallback? onBack}) {
+      return WrongBookDetailPage(
+        subject: Subject.math,
+        onBack:
+            onBack ??
+            () => Navigator.of(navContext).pushReplacement(
+              MaterialPageRoute(
+                builder: (routeContext) =>
+                    TabletFrame(child: wrongBookHome(routeContext)),
+              ),
+            ),
+      );
+    }
+
     switch (page) {
       case 'homework':
         return const AppShell(initialTab: 2);
@@ -112,11 +140,19 @@ class BubuStudentApp extends StatelessWidget {
       case 'answer-record':
         return const AnswerRecordPage();
       case 'wrongbook':
-        return const WrongBookPage();
+        return wrongBookHome(context);
       case 'wrongdetail':
-        return const WrongBookDetailPage(subject: Subject.math);
+        return wrongBookDetail(context);
       case 'wrong-similar':
-        return const WrongBookSimilarPage(knowledge: '一元一次不等式');
+        return WrongBookSimilarPage(
+          knowledge: '一元一次不等式',
+          onBack: () => Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (routeContext) =>
+                  TabletFrame(child: wrongBookDetail(routeContext)),
+            ),
+          ),
+        );
       case 'result':
         return ResultPage(homework: LearningStore.instance.homeworks.first);
       case 'classroom':

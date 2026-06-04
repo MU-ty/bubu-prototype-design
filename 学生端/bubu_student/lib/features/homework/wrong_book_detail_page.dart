@@ -34,7 +34,9 @@ class _KnowledgeGroup {
 /// S07/13 学科错题本详情。
 class WrongBookDetailPage extends StatelessWidget {
   final Subject subject;
-  const WrongBookDetailPage({super.key, required this.subject});
+  final VoidCallback? onBack;
+
+  const WrongBookDetailPage({super.key, required this.subject, this.onBack});
 
   static const _groups = [
     _KnowledgeGroup('一元一次不等式', [
@@ -89,7 +91,7 @@ class WrongBookDetailPage extends StatelessWidget {
             StudentHeaderBar(
               title: '${subject.name}错题本',
               subtitle: '错题本  ›  ${subject.name}',
-              onBack: () => Navigator.of(context).maybePop(),
+              onBack: onBack ?? () => Navigator.of(context).maybePop(),
             ),
             const SizedBox(height: AppSpacing.lg),
             _statRow(),
@@ -456,7 +458,10 @@ class WrongBookDetailPage extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => TabletFrame(
-                      child: WrongBookSimilarPage(knowledge: g.name),
+                      child: WrongBookSimilarPage(
+                        knowledge: g.name,
+                        onBack: () => Navigator.of(context).maybePop(),
+                      ),
                     ),
                   ),
                 ),
@@ -570,8 +575,11 @@ class WrongBookDetailPage extends StatelessWidget {
                 '针对薄弱点生成练习',
                 () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => const TabletFrame(
-                      child: WrongBookSimilarPage(knowledge: '薄弱知识点'),
+                    builder: (_) => TabletFrame(
+                      child: WrongBookSimilarPage(
+                        knowledge: '薄弱知识点',
+                        onBack: () => Navigator.of(context).maybePop(),
+                      ),
                     ),
                   ),
                 ),

@@ -5,8 +5,9 @@ import '../../core/widgets/status_chip.dart';
 
 class WrongBookSimilarPage extends StatefulWidget {
   final String knowledge;
+  final VoidCallback? onBack;
 
-  const WrongBookSimilarPage({super.key, required this.knowledge});
+  const WrongBookSimilarPage({super.key, required this.knowledge, this.onBack});
 
   @override
   State<WrongBookSimilarPage> createState() => _WrongBookSimilarPageState();
@@ -24,7 +25,6 @@ class _WrongBookSimilarPageState extends State<WrongBookSimilarPage> {
         children: [
           _draftMode ? _draftHeader() : _practiceHeader(),
           Expanded(child: _draftMode ? _draftBody() : _practiceBody()),
-          if (!_draftMode) _bottomNav(),
         ],
       ),
     );
@@ -687,35 +687,19 @@ class _WrongBookSimilarPageState extends State<WrongBookSimilarPage> {
     );
   }
 
-  Widget _bottomNav() {
-    return Container(
-      height: 66,
-      decoration: const BoxDecoration(
-        color: AppColors.chromeBg,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _BottomTab(Icons.home_outlined, '首页', false),
-          _BottomTab(Icons.menu_book_outlined, '学习', false),
-          _BottomTab(Icons.work_rounded, '作业', true),
-          _BottomTab(Icons.person_outline_rounded, '我的', false),
-        ],
-      ),
-    );
-  }
-
   Widget _backButton() {
     return InkWell(
-      onTap: () => Navigator.of(context).maybePop(),
-      borderRadius: BorderRadius.circular(10),
-      child: const Padding(
-        padding: EdgeInsets.all(8),
-        child: Icon(
-          Icons.arrow_back_rounded,
-          size: 28,
-          color: AppColors.textTitle,
+      onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
+      borderRadius: BorderRadius.circular(16),
+      child: const SizedBox(
+        width: 54,
+        height: 54,
+        child: Center(
+          child: Icon(
+            Icons.arrow_back_rounded,
+            size: 30,
+            color: AppColors.textTitle,
+          ),
         ),
       ),
     );
@@ -837,35 +821,6 @@ class _ReasonLine extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _BottomTab extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  const _BottomTab(this.icon, this.label, this.active);
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          icon,
-          size: 24,
-          color: active ? AppColors.brand : AppColors.textMuted,
-        ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: active ? AppColors.brand : AppColors.textBody,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -11,17 +11,19 @@ import 'widgets/study_card.dart';
 /// 1:1 复刻 `S02_学习主页.png`：
 ///   - 复用 HomeUserHeader 风格的顶部用户信息
 ///   - 大标题「学习」+ 副标题
-///   - 2×2 卡片入口网格：电子课本 / 课堂笔记 / 课件查看 / 自主学习
+///   - 2×2 卡片入口网格：电子课本 / 课堂笔记 / 课件查看 / 错题本
 class StudyPage extends StatelessWidget {
   final VoidCallback? onTextbookTap;
   final VoidCallback? onCoursewareTap;
   final VoidCallback? onNotesTap;
+  final VoidCallback? onWrongBookTap;
 
   const StudyPage({
     super.key,
     this.onTextbookTap,
     this.onCoursewareTap,
     this.onNotesTap,
+    this.onWrongBookTap,
   });
 
   @override
@@ -58,7 +60,7 @@ class StudyPage extends StatelessWidget {
             const BubuEntrance(
               delay: Duration(milliseconds: 110),
               child: Text(
-                '课本、笔记、课件和自主学习',
+                '课本、笔记、课件和错题回顾',
                 style: TextStyle(
                   fontSize: 15,
                   color: AppColors.textMuted,
@@ -180,15 +182,6 @@ class StudyPage extends StatelessWidget {
     );
   }
 
-  void _showComingSoon(BuildContext context, String title) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$title 功能即将上线'),
-        duration: const Duration(seconds: 1),
-      ),
-    );
-  }
-
   Widget _buildCardGrid(BuildContext context) {
     return GridView.count(
       crossAxisCount: 2,
@@ -202,7 +195,7 @@ class StudyPage extends StatelessWidget {
           iconBgColor: AppColors.subjectBlueBg,
           title: '电子课本',
           subtitle: '查看教材，阅读与标注',
-          recentText: '最近阅读：数学  第45页',
+          recentText: '五年级电子课本',
           recentColor: AppColors.subjectBlue,
           onTap: onTextbookTap,
         ),
@@ -212,9 +205,9 @@ class StudyPage extends StatelessWidget {
           iconBgColor: AppColors.subjectPurpleBg,
           title: '课堂笔记',
           subtitle: '查看课堂记录和学科笔记',
-          recentText: '最近笔记：8.2 一元一次不等式',
+          recentText: '五科笔记本',
           recentColor: AppColors.subjectPurple,
-          onTap: onNotesTap ?? () => _showComingSoon(context, '课堂笔记'),
+          onTap: onNotesTap,
         ),
         StudyCard(
           iconWidget: const CoursewareIcon(),
@@ -228,13 +221,13 @@ class StudyPage extends StatelessWidget {
         ),
         StudyCard(
           iconWidget: const SelfStudyIcon(),
-          iconColor: AppColors.subjectGreen,
-          iconBgColor: AppColors.subjectGreenBg,
-          title: '自主学习',
-          subtitle: '按学科预习、复习和自测',
-          recentText: '推荐：数学基础巩固',
-          recentColor: AppColors.subjectGreen,
-          onTap: () => _showComingSoon(context, '自主学习'),
+          iconColor: AppColors.subjectRed,
+          iconBgColor: AppColors.subjectRedBg,
+          title: '错题本',
+          subtitle: '查看随堂练和作业错题',
+          recentText: '最近错题：一元一次不等式',
+          recentColor: AppColors.subjectRed,
+          onTap: onWrongBookTap,
         ),
       ],
     );

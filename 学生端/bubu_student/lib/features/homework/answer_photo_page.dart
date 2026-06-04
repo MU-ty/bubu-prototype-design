@@ -514,7 +514,7 @@ class _AnswerPhotoPageState extends State<AnswerPhotoPage> {
                   ),
                 ),
               ),
-              if (trailing != null) trailing,
+              ?trailing,
             ],
           ),
           const SizedBox(height: 10),
@@ -743,7 +743,6 @@ class _PhotoPaperPainter extends CustomPainter {
         gridPaint,
       );
     }
-    final textPaint = Paint()..color = AppColors.textTitle;
     final tp = TextPainter(textDirection: TextDirection.ltr);
     void draw(
       String text,
@@ -799,22 +798,6 @@ class _PhotoPaperPainter extends CustomPainter {
       canvas.drawLine(Offset(x, axisY - 10), Offset(x, axisY + 10), axisPaint);
     }
     canvas.drawCircle(Offset(left + 250, axisY), 5, axisPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _MiniPaperPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
-    final paint = Paint()
-      ..color = AppColors.textMuted
-      ..strokeWidth = 1;
-    for (var y = 18.0; y < size.height - 8; y += 12) {
-      canvas.drawLine(Offset(10, y), Offset(size.width - 10, y), paint);
-    }
   }
 
   @override

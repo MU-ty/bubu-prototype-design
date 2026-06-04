@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
 import '../../core/widgets/motion.dart';
-import '../../core/widgets/status_chip.dart';
+import '../notes/notes_overview_page.dart';
 
 class CoursewarePage extends StatefulWidget {
   const CoursewarePage({super.key});
@@ -15,6 +15,13 @@ class _CoursewarePageState extends State<CoursewarePage> {
   int _selectedIndex = 0;
   double _zoom = 0.92;
   bool _notePanelOpen = true;
+  bool _fullScreen = false;
+  _CoursewareTool _tool = _CoursewareTool.none;
+  String? _toast;
+  Rect? _selectionRect;
+  Offset? _selectionStart;
+  _InkStroke? _activeStroke;
+  final List<List<_InkStroke>> _inkStrokes = List.generate(4, (_) => []);
 
   static const _slides = [
     _CoursewareSlide(
@@ -23,7 +30,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
       subtitle: '从生活场景理解不等关系，并会用式子表达。',
       prompt: '问题：2x + 3 > 7',
       bullets: ['比较两个数量关系', '用数轴表示解集', '理解不等号方向'],
-      note: '本页是老师当前同步页，学生端只读播放，允许轻量标注与课堂笔记关联。',
+      note: '课件已同步，学生端可跟随课堂播放并整理自己的课堂笔记。',
       pageNo: '01',
       accent: AppColors.brand,
     ),
@@ -33,7 +40,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
       subtitle: '请写出解集，并在数轴上表示出来。',
       prompt: '2x + 3 > 7',
       bullets: ['移项：2x > 4', '系数化为 1：x > 2', '在 2 处画空心点并向右延伸'],
-      note: '互动题由教师端预置；学生端播放页仅展示与接收推送。',
+      note: '收到课堂互动推送后，学生端会自动进入作答页。',
       pageNo: '02',
       accent: AppColors.subjectOrange,
     ),
@@ -43,7 +50,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
       subtitle: '加减同数方向不变，乘除负数方向改变。',
       prompt: '若 a > b，则 a - 3 > b - 3',
       bullets: ['同加同减：方向不变', '同乘同除正数：方向不变', '同乘同除负数：方向改变'],
-      note: '这里容易和等式性质混淆，可配合错题本举一反三。',
+      note: '课堂标注会同步到笔记，便于课后回顾。',
       pageNo: '03',
       accent: AppColors.subjectPurple,
     ),
@@ -52,8 +59,8 @@ class _CoursewarePageState extends State<CoursewarePage> {
       title: '课堂练习：同步检测',
       subtitle: '比较 2x + 3 与 7 的大小关系，并说明理由。',
       prompt: '当 x 满足什么条件时，2x + 3 > 7？',
-      bullets: ['选择题自动判分', '手写题回收过程', '教师端可查看提交分布'],
-      note: '此页对应教师端课件编辑器的随堂练互动页。',
+      bullets: ['选择题提交', '手写过程保留', '提交后等待老师讲评'],
+      note: '本页可接收随堂练推送，提交前不会展示正确答案。',
       pageNo: '04',
       accent: AppColors.success,
     ),
@@ -62,36 +69,173 @@ class _CoursewarePageState extends State<CoursewarePage> {
   _CoursewareSlide get _slide => _slides[_selectedIndex];
 
   void _go(int next) {
-    setState(() => _selectedIndex = next.clamp(0, _slides.length - 1));
+    setState(() {
+      _selectedIndex = next.clamp(0, _slides.length - 1);
+      _selectionRect = null;
+    });
+  }
+
+  void _showToast(String text) {
+    setState(() => _toast = text);
+    Future.delayed(AppMotion.page, () {
+      if (mounted && _toast == text) setState(() => _toast = null);
+    });
+  }
+
+  void _setTool(_CoursewareTool tool) {
+    setState(() {
+      _tool = _tool == tool ? _CoursewareTool.none : tool;
+      if (_tool != _CoursewareTool.select) _selectionRect = null;
+    });
+    _showToast(switch (_tool) {
+      _CoursewareTool.annotate => '批注模式已开启：拖动可手写涂鸦',
+      _CoursewareTool.eraser => '擦除模式已开启：拖过笔迹即可擦除',
+      _CoursewareTool.select => '圈选模式已开启：拖动框选区域',
+      _CoursewareTool.none => '已退出课件工具模式',
+    });
+  }
+
+  void _undoCoursewareAction() {
+    if (_selectionRect != null) {
+      setState(() => _selectionRect = null);
+      _showToast('已撤销圈选框');
+      return;
+    }
+    final strokes = _inkStrokes[_selectedIndex];
+    if (strokes.isNotEmpty) {
+      setState(() => strokes.removeLast());
+      _showToast('已撤销上一笔批注');
+      return;
+    }
+    _showToast('当前页没有可撤销内容');
+  }
+
+  void _fitScreen() {
+    setState(() => _zoom = _fullScreen ? 1.0 : 0.92);
+    _showToast('已适应当前屏幕');
+  }
+
+  void _toggleFullScreen() {
+    setState(() {
+      _fullScreen = !_fullScreen;
+      _notePanelOpen = !_fullScreen;
+      _zoom = _fullScreen ? 1.0 : 0.92;
+    });
+    _showToast(_fullScreen ? '已进入课件全屏播放' : '已退出全屏播放');
+  }
+
+  void _openNotes() {
+    Navigator.of(context).push(
+      bubuPageRoute(
+        builder: (_) =>
+            NotesOverviewPage(onBack: () => Navigator.of(context).maybePop()),
+      ),
+    );
+  }
+
+  void _openMoreSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(22, 6, 22, 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _sheetAction(Icons.sync_rounded, '重新同步老师当前页', () {
+              Navigator.of(context).pop();
+              _go(1);
+              _showToast('已同步到老师第 2 页');
+            }),
+            _sheetAction(Icons.save_alt_rounded, '保存批注副本到课堂笔记', () {
+              Navigator.of(context).pop();
+              _showToast('已保存到课堂笔记副本');
+            }),
+            _sheetAction(Icons.visibility_outlined, '只读播放说明', () {
+              Navigator.of(context).pop();
+              _showToast('学生端只读课件源文件，批注保存到笔记');
+            }),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.pageBg,
-      child: Column(
+      child: Stack(
         children: [
-          _topBar(),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(width: 198, child: _courseFlow()),
-                  const SizedBox(width: 10),
-                  Expanded(child: _stage()),
-                  const SizedBox(width: 10),
-                  AnimatedContainer(
-                    duration: AppMotion.normal,
-                    width: _notePanelOpen ? 210 : 58,
-                    child: _notePanelOpen ? _rightPanel() : _collapsedPanel(),
+          Column(
+            children: [
+              if (!_fullScreen) _topBar(),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    _fullScreen ? 10 : 16,
+                    _fullScreen ? 10 : 14,
+                    _fullScreen ? 10 : 16,
+                    10,
                   ),
-                ],
+                  child: _fullScreen
+                      ? _stage()
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(width: 198, child: _courseFlow()),
+                            const SizedBox(width: 10),
+                            Expanded(child: _stage()),
+                            const SizedBox(width: 10),
+                            AnimatedContainer(
+                              duration: AppMotion.normal,
+                              width: _notePanelOpen ? 210 : 58,
+                              child: _notePanelOpen
+                                  ? _rightPanel()
+                                  : _collapsedPanel(),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+              _bottomBar(),
+            ],
+          ),
+          if (_toast != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 68,
+              child: Center(
+                child: AnimatedOpacity(
+                  duration: AppMotion.fast,
+                  opacity: _toast == null ? 0 : 1,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.textTitle.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: AppShadows.float,
+                    ),
+                    child: Text(
+                      _toast!,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-          _bottomBar(),
         ],
       ),
     );
@@ -137,54 +281,44 @@ class _CoursewarePageState extends State<CoursewarePage> {
             ),
           ),
           const SizedBox(width: 8),
-          _roundIcon(Icons.cloud_done_outlined),
-          const SizedBox(width: 8),
-          _roundIcon(Icons.edit_note_rounded),
-          const SizedBox(width: 8),
-          _roundIcon(Icons.more_horiz_rounded),
-        ],
-      ),
-    );
-  }
-
-  Widget _topAction(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.control,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 17, color: AppColors.brand),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textBody,
-              fontWeight: FontWeight.w700,
-            ),
+          _roundIcon(
+            Icons.cloud_done_outlined,
+            onTap: () => _showToast('云端同步完成，当前播放页已缓存'),
           ),
+          const SizedBox(width: 8),
+          _roundIcon(
+            Icons.edit_note_rounded,
+            onTap: () {
+              if (_notePanelOpen) {
+                _openNotes();
+              } else {
+                setState(() => _notePanelOpen = true);
+                _showToast('已展开课堂批注信息');
+              }
+            },
+          ),
+          const SizedBox(width: 8),
+          _roundIcon(Icons.more_horiz_rounded, onTap: _openMoreSheet),
         ],
       ),
     );
   }
 
-  Widget _roundIcon(IconData icon) {
-    return Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.control,
+  Widget _roundIcon(IconData icon, {VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(11),
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppShadows.control,
+        ),
+        child: Icon(icon, size: 20, color: AppColors.textBody),
       ),
-      child: Icon(icon, size: 20, color: AppColors.textBody),
     );
   }
 
@@ -355,7 +489,27 @@ class _CoursewarePageState extends State<CoursewarePage> {
                         scale: _zoom,
                         child: AspectRatio(
                           aspectRatio: 16 / 9,
-                          child: _slideCanvas(_slide),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) => GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onPanStart: (details) => _handleCanvasDragStart(
+                                details.localPosition,
+                                constraints.biggest,
+                              ),
+                              onPanUpdate: (details) => _handleCanvasDragUpdate(
+                                details.localPosition,
+                                constraints.biggest,
+                              ),
+                              onPanEnd: (_) => _handleCanvasDragEnd(),
+                              onTapDown: (details) => _handleCanvasTap(
+                                details.localPosition,
+                                constraints.biggest,
+                              ),
+                              onTapUp: (_) => _handleCanvasDragEnd(),
+                              onTapCancel: _handleCanvasDragEnd,
+                              child: _slideCanvas(_slide),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -480,9 +634,133 @@ class _CoursewarePageState extends State<CoursewarePage> {
             ),
           ),
           Positioned(right: 26, top: 22, child: _annotationBadge()),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _CoursewareInkPainter(
+                  strokes: _inkStrokes[_selectedIndex],
+                ),
+              ),
+            ),
+          ),
+          if (_selectionRect != null)
+            Positioned.fromRect(
+              rect: _selectionRect!,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.brand.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.brand, width: 1.6),
+                  ),
+                  child: const Align(
+                    alignment: Alignment.topRight,
+                    child: Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.highlight_alt_rounded,
+                        color: AppColors.brand,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  Offset _contentPoint(Offset position, Size size) {
+    return Offset(
+      (position.dx - 34).clamp(0.0, size.width - 68),
+      (position.dy - 34).clamp(0.0, size.height - 68),
+    );
+  }
+
+  void _handleCanvasTap(Offset position, Size size) {
+    final point = _contentPoint(position, size);
+    if (_tool == _CoursewareTool.annotate) {
+      setState(() {
+        _inkStrokes[_selectedIndex].add(
+          _InkStroke(points: [point, point + const Offset(1, 1)]),
+        );
+      });
+      _showToast('已添加批注点');
+      return;
+    }
+    if (_tool == _CoursewareTool.eraser) {
+      _eraseInkNear(point);
+    }
+  }
+
+  void _handleCanvasDragStart(Offset position, Size size) {
+    final point = _contentPoint(position, size);
+    if (_tool == _CoursewareTool.annotate) {
+      final stroke = _InkStroke(points: [point]);
+      setState(() {
+        _activeStroke = stroke;
+        _inkStrokes[_selectedIndex].add(stroke);
+      });
+      return;
+    }
+    if (_tool == _CoursewareTool.eraser) {
+      _eraseInkNear(point);
+      return;
+    }
+    if (_tool == _CoursewareTool.select) {
+      setState(() {
+        _selectionStart = point;
+        _selectionRect = Rect.fromPoints(point, point);
+      });
+    }
+  }
+
+  void _handleCanvasDragUpdate(Offset position, Size size) {
+    final clamped = _contentPoint(position, size);
+    if (_tool == _CoursewareTool.annotate && _activeStroke != null) {
+      setState(() => _activeStroke!.points.add(clamped));
+      return;
+    }
+    if (_tool == _CoursewareTool.eraser) {
+      _eraseInkNear(clamped);
+      return;
+    }
+    if (_tool == _CoursewareTool.select && _selectionStart != null) {
+      setState(
+        () => _selectionRect = Rect.fromPoints(_selectionStart!, clamped),
+      );
+    }
+  }
+
+  void _handleCanvasDragEnd() {
+    if (_tool == _CoursewareTool.annotate && _activeStroke != null) {
+      if (_activeStroke!.points.length < 2) {
+        _activeStroke!.points.add(
+          _activeStroke!.points.first + const Offset(1, 1),
+        );
+      }
+      _activeStroke = null;
+      _showToast('已完成一笔手写批注');
+    }
+    if (_tool == _CoursewareTool.select && _selectionRect != null) {
+      if (_selectionRect!.width < 8 || _selectionRect!.height < 8) {
+        setState(() => _selectionRect = null);
+      } else {
+        _showToast('已圈选课件区域');
+      }
+    }
+    _selectionStart = null;
+  }
+
+  void _eraseInkNear(Offset position) {
+    final strokes = _inkStrokes[_selectedIndex];
+    final before = strokes.length;
+    setState(() {
+      strokes.removeWhere((stroke) => stroke.isNear(position, 18));
+    });
+    if (before != strokes.length) _showToast('已擦除附近批注');
   }
 
   Widget _annotationBadge() {
@@ -500,7 +778,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
           Icon(Icons.border_color_rounded, size: 16, color: AppColors.brand),
           SizedBox(width: 6),
           Text(
-            '老师批注同步',
+            '课堂批注同步',
             style: TextStyle(
               fontSize: 12,
               color: AppColors.textBody,
@@ -699,7 +977,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
                   _annotationLine(AppColors.success, '同步到课堂笔记'),
                   const Spacer(),
                   OutlinedButton.icon(
-                    onPressed: () {},
+                    onPressed: _openNotes,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.brand,
                       minimumSize: const Size(double.infinity, 40),
@@ -831,10 +1109,42 @@ class _CoursewarePageState extends State<CoursewarePage> {
             fit: BoxFit.scaleDown,
             child: Row(
               children: [
-                _bottomTool(Icons.edit_outlined, '批注'),
-                _bottomTool(Icons.highlight_alt_rounded, '圈选'),
-                _bottomTool(Icons.fit_screen_rounded, '适应屏幕'),
-                _bottomTool(Icons.fullscreen_rounded, '全屏'),
+                _bottomTool(
+                  Icons.edit_outlined,
+                  '批注',
+                  selected: _tool == _CoursewareTool.annotate,
+                  onTap: () => _setTool(_CoursewareTool.annotate),
+                ),
+                _bottomTool(
+                  Icons.auto_fix_off_rounded,
+                  '擦除',
+                  selected: _tool == _CoursewareTool.eraser,
+                  onTap: () => _setTool(_CoursewareTool.eraser),
+                ),
+                _bottomTool(
+                  Icons.undo_rounded,
+                  '撤销',
+                  onTap: _undoCoursewareAction,
+                ),
+                _bottomTool(
+                  Icons.highlight_alt_rounded,
+                  '圈选',
+                  selected: _tool == _CoursewareTool.select,
+                  onTap: () => _setTool(_CoursewareTool.select),
+                ),
+                _bottomTool(
+                  Icons.fit_screen_rounded,
+                  '适应屏幕',
+                  onTap: _fitScreen,
+                ),
+                _bottomTool(
+                  _fullScreen
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  _fullScreen ? '退出全屏' : '全屏',
+                  selected: _fullScreen,
+                  onTap: _toggleFullScreen,
+                ),
               ],
             ),
           ),
@@ -843,24 +1153,66 @@ class _CoursewarePageState extends State<CoursewarePage> {
     );
   }
 
-  Widget _bottomTool(IconData icon, String label) {
+  Widget _bottomTool(
+    IconData icon,
+    String label, {
+    required VoidCallback onTap,
+    bool selected = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(left: 12),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 18, color: AppColors.textMuted),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textMuted,
-              fontWeight: FontWeight.w600,
-            ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: AppMotion.fast,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.brand.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: selected
+                ? Border.all(color: AppColors.brand.withValues(alpha: 0.28))
+                : null,
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? AppColors.brand : AppColors.textMuted,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: selected ? AppColors.brand : AppColors.textMuted,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _sheetAction(IconData icon, String label, VoidCallback onTap) {
+    return ListTile(
+      onTap: onTap,
+      leading: Icon(icon, color: AppColors.brand),
+      title: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 15,
+          color: AppColors.textTitle,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     );
   }
 
@@ -910,6 +1262,50 @@ class _CoursewarePageState extends State<CoursewarePage> {
     border: Border.all(color: AppColors.border),
     boxShadow: AppShadows.card,
   );
+}
+
+enum _CoursewareTool { none, annotate, eraser, select }
+
+class _InkStroke {
+  final List<Offset> points;
+
+  _InkStroke({required this.points});
+
+  bool isNear(Offset target, double radius) {
+    final limit = radius * radius;
+    return points.any((point) {
+      final distance = point - target;
+      return distance.dx * distance.dx + distance.dy * distance.dy <= limit;
+    });
+  }
+}
+
+class _CoursewareInkPainter extends CustomPainter {
+  final List<_InkStroke> strokes;
+
+  const _CoursewareInkPainter({required this.strokes});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final stroke in strokes) {
+      if (stroke.points.isEmpty) continue;
+      final paint = Paint()
+        ..color = AppColors.danger.withValues(alpha: 0.88)
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
+      final path = Path()
+        ..moveTo(stroke.points.first.dx, stroke.points.first.dy);
+      for (final point in stroke.points.skip(1)) {
+        path.lineTo(point.dx, point.dy);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoursewareInkPainter oldDelegate) => true;
 }
 
 class _CoursewareSlide {

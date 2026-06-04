@@ -17,11 +17,13 @@ import 'classroom_overlay.dart';
 class ClassroomQuizPage extends StatefulWidget {
   final List<Question> questions;
   final String title;
+  final String sessionId;
 
   const ClassroomQuizPage({
     super.key,
     this.questions = MockQuiz.classroomQuizQuestions,
     this.title = MockQuiz.classroomQuizTitle,
+    this.sessionId = 'mock-classroom-practice',
   });
 
   @override
@@ -31,7 +33,9 @@ class ClassroomQuizPage extends StatefulWidget {
 class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
   int _index = 0;
   final Map<int, HandwritingController> _answerCtrls = {};
-  final HandwritingController _draftCtrl = HandwritingController(color: AppColors.textTitle);
+  final HandwritingController _draftCtrl = HandwritingController(
+    color: AppColors.textTitle,
+  );
 
   Question get _q => widget.questions[_index];
   HandwritingController get _ansCtrl =>
@@ -53,12 +57,19 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
         title: const Text('提交答案'),
         content: const Text('确认提交本次随堂练？提交后等待老师讲评。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('再想想')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('再想想'),
+          ),
           FilledButton(
             onPressed: () {
               Navigator.pop(ctx);
               // 提交后：作答入口缩小为光点 → 学生端悬浮球
-              ClassroomOverlay.showDot(context, questions: widget.questions, title: widget.title);
+              ClassroomOverlay.showDot(
+                context,
+                questions: widget.questions,
+                title: widget.title,
+              );
               Navigator.of(context).maybePop();
             },
             child: const Text('确认提交'),
@@ -78,9 +89,12 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
           children: [
             AnswerTopBar(
               title: '随堂练习',
-              subtitle: widget.title,
+              subtitle: '${widget.title} · ${widget.sessionId}',
               backEnabled: false,
-              center: CountdownTimer(duration: const Duration(minutes: 6, seconds: 24), onElapsed: _submit),
+              center: CountdownTimer(
+                duration: const Duration(minutes: 6, seconds: 24),
+                onElapsed: _submit,
+              ),
               onSubmit: _submit,
             ),
             Expanded(
@@ -117,21 +131,44 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
         children: [
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: Text('作答区', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.brand)),
+            child: Text(
+              '作答区',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.brand,
+              ),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: AppColors.brandTint, borderRadius: BorderRadius.circular(AppRadius.button)),
+              decoration: BoxDecoration(
+                color: AppColors.brandTint,
+                borderRadius: BorderRadius.circular(AppRadius.button),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('第 ${_index + 1} / ${widget.questions.length} 题  ·  ${_q.score}分',
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.brand)),
+                  Text(
+                    '第 ${_index + 1} / ${widget.questions.length} 题  ·  ${_q.score}分',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brand,
+                    ),
+                  ),
                   const SizedBox(height: 6),
-                  Text(_q.stem, style: const TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.5)),
+                  Text(
+                    _q.stem,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: AppColors.textBody,
+                      height: 1.5,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -169,7 +206,14 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
         children: [
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
-            child: Text('草稿区', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textMuted)),
+            child: Text(
+              '草稿区',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textMuted,
+              ),
+            ),
           ),
           Expanded(
             child: Padding(
@@ -201,7 +245,11 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
               color: active ? AppColors.brandTint : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 20, color: active ? AppColors.brand : AppColors.textBody),
+            child: Icon(
+              icon,
+              size: 20,
+              color: active ? AppColors.brand : AppColors.textBody,
+            ),
           ),
         );
         return Container(
@@ -215,11 +263,28 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              btn(Icons.edit_outlined, c.tool == StrokeTool.pen, () => c.setTool(StrokeTool.pen)),
-              btn(Icons.brush_outlined, c.tool == StrokeTool.highlighter, () => c.setTool(StrokeTool.highlighter)),
-              btn(Icons.cleaning_services_outlined, c.tool == StrokeTool.eraser, () => c.setTool(StrokeTool.eraser)),
+              btn(
+                Icons.edit_outlined,
+                c.tool == StrokeTool.pen,
+                () => c.setTool(StrokeTool.pen),
+              ),
+              btn(
+                Icons.brush_outlined,
+                c.tool == StrokeTool.highlighter,
+                () => c.setTool(StrokeTool.highlighter),
+              ),
+              btn(
+                Icons.cleaning_services_outlined,
+                c.tool == StrokeTool.eraser,
+                () => c.setTool(StrokeTool.eraser),
+              ),
               btn(Icons.crop_free_rounded, false, () {}),
-              Container(height: 1, width: 22, color: AppColors.border, margin: const EdgeInsets.symmetric(vertical: 4)),
+              Container(
+                height: 1,
+                width: 22,
+                color: AppColors.border,
+                margin: const EdgeInsets.symmetric(vertical: 4),
+              ),
               btn(Icons.undo_rounded, false, c.undo),
               btn(Icons.redo_rounded, false, c.redo),
               btn(Icons.more_horiz_rounded, false, () {}),
@@ -234,18 +299,44 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _navArrow(Icons.keyboard_arrow_up_rounded, _index > 0, () => setState(() => _index--)),
+        _navArrow(
+          Icons.keyboard_arrow_up_rounded,
+          _index > 0,
+          () => setState(() => _index--),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
             children: [
-              Text('${_index + 1}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.brand)),
-              Container(width: 16, height: 1, color: AppColors.borderStrong, margin: const EdgeInsets.symmetric(vertical: 2)),
-              Text('${widget.questions.length}', style: const TextStyle(fontSize: 14, color: AppColors.textMuted)),
+              Text(
+                '${_index + 1}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.brand,
+                ),
+              ),
+              Container(
+                width: 16,
+                height: 1,
+                color: AppColors.borderStrong,
+                margin: const EdgeInsets.symmetric(vertical: 2),
+              ),
+              Text(
+                '${widget.questions.length}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textMuted,
+                ),
+              ),
             ],
           ),
         ),
-        _navArrow(Icons.keyboard_arrow_down_rounded, _index < widget.questions.length - 1, () => setState(() => _index++)),
+        _navArrow(
+          Icons.keyboard_arrow_down_rounded,
+          _index < widget.questions.length - 1,
+          () => setState(() => _index++),
+        ),
       ],
     );
   }
@@ -263,35 +354,73 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
           border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.control,
         ),
-        child: Icon(icon, size: 22, color: enabled ? AppColors.textBody : AppColors.textHint),
+        child: Icon(
+          icon,
+          size: 22,
+          color: enabled ? AppColors.textBody : AppColors.textHint,
+        ),
       ),
     );
   }
 
   Widget _bottomBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 10),
-      decoration: const BoxDecoration(color: AppColors.cardBg, border: Border(top: BorderSide(color: AppColors.border))),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: 10,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.cardBg,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
       child: Row(
         children: [
           const Spacer(),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(color: AppColors.chromeBg, borderRadius: BorderRadius.circular(AppRadius.chip), border: Border.all(color: AppColors.border)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: const [
-              Icon(Icons.pan_tool_outlined, size: 15, color: AppColors.textMuted),
-              SizedBox(width: 6),
-              Text('82% · 可拖动画布', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-              SizedBox(width: 4),
-              Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppColors.textMuted),
-            ]),
+            decoration: BoxDecoration(
+              color: AppColors.chromeBg,
+              borderRadius: BorderRadius.circular(AppRadius.chip),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: const [
+                Icon(
+                  Icons.pan_tool_outlined,
+                  size: 15,
+                  color: AppColors.textMuted,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  '82% · 可拖动画布',
+                  style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                ),
+                SizedBox(width: 4),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: AppColors.textMuted,
+                ),
+              ],
+            ),
           ),
           const Spacer(),
-          Row(mainAxisSize: MainAxisSize.min, children: const [
-            Icon(Icons.cloud_done_outlined, size: 15, color: AppColors.success),
-            SizedBox(width: 6),
-            Text('云端已暂存 09:57', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-          ]),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(
+                Icons.cloud_done_outlined,
+                size: 15,
+                color: AppColors.success,
+              ),
+              SizedBox(width: 6),
+              Text(
+                '云端已暂存 09:57',
+                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+              ),
+            ],
+          ),
         ],
       ),
     );
