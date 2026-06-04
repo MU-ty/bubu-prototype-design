@@ -75,7 +75,7 @@ export default function RuntimeSelectionLayer({ mode = 'none', onAction, onClear
       onPointerUp={up}
       onPointerCancel={up}
     >
-      {bbox && (
+      {active && bbox && (
         <svg className="wb-runtime-select-svg" aria-hidden="true">
           {mode === 'free' && path && (
             <polyline points={path.map((p) => `${p.x},${p.y}`).join(' ')} className="wb-rt-lasso" fill="none" />
@@ -83,7 +83,7 @@ export default function RuntimeSelectionLayer({ mode = 'none', onAction, onClear
           <rect x={bbox.x} y={bbox.y} width={bbox.w} height={bbox.h} className="wb-rt-selbox" rx="6" />
         </svg>
       )}
-      {done && bbox && (
+      {active && done && bbox && (
         <>
           {HANDLES.map(([fx, fy], i) => (
             <span key={i} className="wb-rt-handle" style={{ left: `${bbox.x + bbox.w * fx}px`, top: `${bbox.y + bbox.h * fy}px` }} />

@@ -69,6 +69,12 @@ function readFloatingBallState() {
 function readRuntimeSnapshot() {
   if (typeof window === 'undefined') return null
   try {
+    // ?clean=1：忽略并清除历史快照，保证进入即干净（此前 clean 参数从未被处理）
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('clean') === '1') {
+      window.localStorage.removeItem(runtimeStorageKey)
+      return null
+    }
     const raw = window.localStorage.getItem(runtimeStorageKey)
     if (!raw) return null
     const parsed = JSON.parse(raw)
@@ -392,13 +398,16 @@ function restoreRuntimeState(baseState) {
     students: restoredStudents,
     clearedPage: snapshot.clearedPage ?? baseState.clearedPage,
     savedCaptures: Array.isArray(snapshot.savedCaptures) ? snapshot.savedCaptures : baseState.savedCaptures,
-    activeTool: snapshot.activeTool ?? baseState.activeTool,
+    // 瞬时工具态一律不从快照恢复：根治「上次停在 select/绘制/开环 → 每次进入即残留」
+    activeTool: baseState.activeTool,
     inkStyle: snapshot.inkStyle ?? baseState.inkStyle,
-    subjectToolWindow: snapshot.subjectToolWindow ?? baseState.subjectToolWindow,
-    ballOpen: snapshot.ballOpen ?? baseState.ballOpen,
-    toolPanelOpen: snapshot.toolPanelOpen ?? baseState.toolPanelOpen,
-    captureStatus: snapshot.captureStatus ?? baseState.captureStatus,
-    selectionActive: Boolean(snapshot.selectionActive),
+    inkEngaged: false,
+    selectMode: null,
+    subjectToolWindow: baseState.subjectToolWindow,
+    ballOpen: false,
+    toolPanelOpen: false,
+    captureStatus: baseState.captureStatus,
+    selectionActive: false,
     voiceOpen: Boolean(snapshot.voiceOpen),
     voiceMode: snapshot.voiceMode ?? baseState.voiceMode,
     interactionLog: [`session.restore(localStorage) → ${snapshot.savedAt ?? 'unknown'} · source=mock`, ...baseState.interactionLog].slice(0, 4),
@@ -1763,6 +1772,19 @@ function reducer(state, event) {
         selectionActive: false,
         activeTool: 'pen',
         inkEngaged: false,
+        floatingToolState: getFloatingToolState('pen'),
+      }
+    case 'RESET_TOOL_STATE':
+      // 进入场景时复位一切就地工具态：根治选区/绘制/学科窗跨页/跨视图泄漏
+      return {
+        ...state,
+        activeTool: 'pen',
+        inkEngaged: false,
+        selectMode: null,
+        selectionActive: false,
+        ballOpen: false,
+        toolPanelOpen: false,
+        subjectToolWindow: { open: false, subjectId: null },
         floatingToolState: getFloatingToolState('pen'),
       }
     case 'SELECT_TOOL':

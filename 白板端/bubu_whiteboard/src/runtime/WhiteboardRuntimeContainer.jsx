@@ -616,6 +616,9 @@ export default function WhiteboardRuntimeContainer({ sceneId, fallback, navigate
     const sceneTool = ballSceneToolMap[sceneId]
     if (sceneTool) {
       runtime.actions.dispatch({ type: 'SELECT_TOOL', tool: sceneTool, label: sceneTool })
+    } else {
+      // 其它场景：进入即复位一切就地工具态，根治选区/绘制跨页/跨视图残留
+      runtime.actions.dispatch({ type: 'RESET_TOOL_STATE' })
     }
     if (sceneId === 'practice.recycle' && (!runtime.state.practiceSession || runtime.state.practiceStage === 'idle')) {
       runtime.actions.dispatch({ type: 'RUN_DIRECT_ACTION', action: 'PUSH_PRACTICE' })
