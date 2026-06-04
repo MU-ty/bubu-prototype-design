@@ -337,7 +337,14 @@ function RuntimeFloatingBallOverlay({ runtime }) {
       data-tool-panel-open={String(Boolean(runtime.state.toolPanelOpen))}
       data-active-tool={runtime.state.activeTool ?? 'pen'}
     >
-      <RuntimeInkLayer tool={inkTool} color={runtime.state.inkStyle?.color} width={runtime.state.inkStyle?.width} />
+      <RuntimeInkLayer
+        tool={inkTool}
+        color={runtime.state.inkStyle?.color}
+        width={runtime.state.inkStyle?.width}
+        penType={runtime.state.inkStyle?.penType}
+        eraserMode={runtime.state.inkStyle?.eraserMode}
+        clearSignal={runtime.state.inkClearSignal}
+      />
       {runtime.state.subjectToolWindow?.open && (
         <SubjectToolWindow
           subject={{ id: runtime.state.subjectToolWindow.subjectId, ...(subjectToolSets[runtime.state.subjectToolWindow.subjectId] ?? {}) }}
@@ -591,22 +598,21 @@ const sceneRenderers = {
 export default function WhiteboardRuntimeContainer({ sceneId, fallback, navigateToView }) {
   const runtime = useWhiteboardRuntime()
   const renderScene = sceneRenderers[sceneId]
+  const sceneInitRef = useRef(null)
 
+  // 进入场景时一次性初始化（不再每帧强制锁工具）：
+  // ball.more/ball.capture 仅在首次进入时把环打开到对应工具，之后用户可自由切换其他工具。
   useEffect(() => {
+    if (sceneInitRef.current === sceneId) return
+    sceneInitRef.current = sceneId
     const sceneTool = ballSceneToolMap[sceneId]
-    const needsSceneTool = sceneTool
-      && (
-        runtime.state.activeTool !== sceneTool
-        || !runtime.state.toolPanelOpen
-        || (sceneTool === 'capture' && !runtime.state.captureTask)
-      )
-    if (needsSceneTool) {
+    if (sceneTool) {
       runtime.actions.dispatch({ type: 'SELECT_TOOL', tool: sceneTool, label: sceneTool })
     }
     if (sceneId === 'practice.recycle' && (!runtime.state.practiceSession || runtime.state.practiceStage === 'idle')) {
       runtime.actions.dispatch({ type: 'RUN_DIRECT_ACTION', action: 'PUSH_PRACTICE' })
     }
-  }, [runtime.actions, runtime.state.activeTool, runtime.state.captureTask, runtime.state.practiceSession, runtime.state.practiceStage, runtime.state.toolPanelOpen, sceneId])
+  }, [sceneId, runtime.actions, runtime.state.practiceSession, runtime.state.practiceStage])
 
   if (!renderScene) return fallback?.() ?? null
 

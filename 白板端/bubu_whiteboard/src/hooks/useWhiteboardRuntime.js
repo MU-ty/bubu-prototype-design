@@ -296,9 +296,7 @@ function serializeRuntimeState(state) {
     floatingToolState: state.floatingToolState,
     activeTool: state.activeTool,
     inkStyle: state.inkStyle,
-    subjectToolWindow: state.subjectToolWindow,
-    ballOpen: state.ballOpen,
-    toolPanelOpen: state.toolPanelOpen,
+    inkClearSignal: state.inkClearSignal,
     captureStatus: state.captureStatus,
     selectionActive: state.selectionActive,
     voiceOpen: state.voiceOpen,
@@ -599,7 +597,8 @@ const baseInitialState = {
     },
   },
   activeTool: 'pen',
-  inkStyle: { color: '#2f6bff', width: 3 },
+  inkStyle: { color: '#2f6bff', width: 3, penType: 'hard', eraserMode: 'local' },
+  inkClearSignal: 0,
   subjectToolWindow: { open: false, subjectId: null },
   floatingToolState: getFloatingToolState('pen'),
   ballOpen: false,
@@ -1703,18 +1702,31 @@ function reducer(state, event) {
         },
         toast: event.color ? '已切换笔迹颜色' : '已调整笔迹粗细',
       }
-    case 'BALL_SUBTOOL_SELECT':
-      // 二环子项（学科/笔型/板擦模式等）：保持环展开并给反馈，不收起不跳屏
+    case 'BALL_SUBTOOL_SELECT': {
+      // 二环子项：保持环展开并给反馈；笔型/板擦模式真实作用到就地墨迹层
+      const baseInk = state.inkStyle ?? { color: '#2f6bff', width: 3, penType: 'hard', eraserMode: 'local' }
+      const isPen = event.parentId === 'pen'
+      const isEraser = event.parentId === 'eraser'
+      const wantClear = isEraser && event.itemId === 'clear'
       return {
         ...state,
         ballOpen: true,
         toolPanelOpen: true,
         activeSubtool: { parent: event.parentId, id: event.itemId },
+        inkStyle: isPen
+          ? { ...baseInk, penType: event.itemId }
+          : (isEraser && !wantClear)
+            ? { ...baseInk, eraserMode: event.itemId }
+            : baseInk,
+        inkClearSignal: wantClear ? (state.inkClearSignal ?? 0) + 1 : (state.inkClearSignal ?? 0),
         subjectToolWindow: event.parentId === 'subject'
           ? { open: true, subjectId: event.itemId }
           : state.subjectToolWindow,
-        toast: event.label ? `已选择「${event.label}」` : '已选择子工具',
+        toast: wantClear
+          ? '已清空当前页笔迹'
+          : event.label ? `已选择「${event.label}」` : '已选择子工具',
       }
+    }
     case 'CLOSE_SUBJECT_TOOL':
       return { ...state, subjectToolWindow: { open: false, subjectId: null } }
     case 'SELECT_TOOL':
