@@ -67,7 +67,13 @@ const rankList = [
   { rank: 4, name: '刘洋', time: '0:56', state: '已批对', tone: 'ok' },
 ]
 
-function RecycleBoard() {
+function RecycleBoard({ data = {}, uiState = {}, callbacks = {} }) {
+  const cols = data.statusCols ?? statusCols
+  const ranks = data.rankList ?? rankList
+  const submitted = data.submitted ?? 38
+  const total = data.total ?? 45
+  const progressPercent = data.progressPercent ?? '84%'
+  const abnormal = data.abnormal ?? { count: 3, detail: '网络掉线 1 · 提交失败 1 · 重复提交 1' }
   return (
     <>
       <div className="w01-tophead">
@@ -79,22 +85,28 @@ function RecycleBoard() {
         </div>
       </div>
       <header className="w01-titlebar">
-        <strong className="w01-title">回收中 · 小数除法</strong>
-        <span className="w01-timer"><Clock aria-hidden="true" /> 02:18</span>
+        <strong className="w01-title">{data.title ?? '回收中 · 小数除法'}</strong>
+        <span className="w01-timer"><Clock aria-hidden="true" /> {data.timer ?? '02:18'}</span>
         <span className="w01-divider" />
-        <span className="w01-submitcount">已交 <b>38</b>/45</span>
-        <button type="button" className="w01-collect">收卷</button>
+        <span className="w01-submitcount">已交 <b>{submitted}</b>/{total}</span>
+        <button type="button" className="w01-collect" onClick={() => callbacks.onPushPractice?.()}>收卷</button>
       </header>
 
-      <div className="w01a-grid">
+      <div
+        className="w01a-grid"
+        data-runtime-source={uiState.source}
+        data-practice-stage={uiState.practiceStage}
+        data-answer-visibility={uiState.answerVisibility}
+        data-lecture-public={data.lecturePublicPayload ? 'true' : 'false'}
+      >
         <section className="w01-card w01-progress">
           <header className="w01-card-h">回收进度</header>
           <div className="w01-ring">
             <div className="w01-ring-fill">
               <div className="w01-ring-inner">
-                <strong>84<span>%</span></strong>
+                <strong>{String(progressPercent).replace('%', '')}<span>%</span></strong>
                 <em>已交 / 应交</em>
-                <i>38 / 45</i>
+                <i>{submitted} / {total}</i>
               </div>
             </div>
           </div>
@@ -103,7 +115,7 @@ function RecycleBoard() {
         <section className="w01-card w01-detail">
           <header className="w01-card-h">状态明细</header>
           <div className="w01-detail-cols">
-            {statusCols.map((c) => (
+            {cols.map((c) => (
               <div key={c.id} className={`w01-detail-col tone-${c.tone}`}>
                 <span className="w01-detail-label"><StatBadge id={c.id} /> {c.label}</span>
                 <strong>{c.value}</strong>
@@ -120,7 +132,7 @@ function RecycleBoard() {
         <section className="w01-card w01-rank">
           <header className="w01-card-h">最快又对榜（前10） <Info className="w01-h-info" aria-hidden="true" /></header>
           <ul className="w01-rank-list">
-            {rankList.map((r) => (
+            {ranks.map((r) => (
               <li key={r.rank}>
                 <RankMedal rank={r.rank} />
                 <span className="w01-rank-avatar"><UserRound aria-hidden="true" /></span>
@@ -139,17 +151,17 @@ function RecycleBoard() {
           <div className="w01-abnormal">
             <span className="w01-abnormal-icon"><AlertTriangle aria-hidden="true" /></span>
             <div className="w01-abnormal-text">
-              <strong>异常学生 <b>3</b></strong>
-              <span>网络掉线 1 · 提交失败 1 · 重复提交 1</span>
+              <strong>异常学生 <b>{abnormal.count}</b></strong>
+              <span>{abnormal.detail}</span>
             </div>
           </div>
           <div className="w01-abnormal-actions">
-            <button type="button"><Send aria-hidden="true" /> 补推未送</button>
-            <button type="button"><RefreshCw aria-hidden="true" /> 重发题目</button>
+            <button type="button" onClick={() => callbacks.onRetryPush?.()}><Send aria-hidden="true" /> 补推未送</button>
+            <button type="button" onClick={() => callbacks.onRetryPush?.()}><RefreshCw aria-hidden="true" /> 重发题目</button>
             <button type="button"><CheckCheck aria-hidden="true" /> 标记已处理</button>
           </div>
         </div>
-        <button type="button" className="w01-start-explain">
+        <button type="button" className="w01-start-explain" onClick={() => callbacks.onStartExplain?.()}>
           <span className="w01-start-play"><Play aria-hidden="true" /></span>
           <span className="w01-start-text">
             <b>开始讲解</b>
@@ -177,7 +189,8 @@ const errorTags = [
   { label: '单位 / 答语错', count: 1, tone: 'amber' },
 ]
 
-function ExplainBoard() {
+function ExplainBoard({ callbacks = {}, uiState = {} }) {
+  const isRuntime = uiState.source === 'runtime'
   return (
     <>
       <header className="w01b-top">
@@ -240,8 +253,9 @@ function ExplainBoard() {
       </div>
 
       <div className="w01b-actions">
-        <button type="button" className="w01b-action-btn"><ScanSearch aria-hidden="true" /> 进入学生案例选取页</button>
-        <button type="button" className="w01b-action-btn"><MonitorUp aria-hidden="true" /> 结束讲解</button>
+        <button type="button" className="w01b-action-btn" onClick={() => callbacks.onOpenCaseSelect?.()}><ScanSearch aria-hidden="true" /> 进入学生案例选取页</button>
+        {isRuntime ? <button type="button" className="w01b-action-btn" onClick={() => callbacks.onOpenVoice?.()}><Mic aria-hidden="true" /> 打开语音助手</button> : null}
+        <button type="button" className="w01b-action-btn" onClick={() => callbacks.onReturnNextPage?.()}><MonitorUp aria-hidden="true" /> 结束讲解</button>
       </div>
 
       <div className="w01b-ball"><BallRadial expanded activeId="pen" /></div>
@@ -250,7 +264,7 @@ function ExplainBoard() {
 }
 
 // W01C 语音助手·边缘柔光形态（对照 W01C_v3 锚点）
-function VoiceBoard() {
+function VoiceBoard({ callbacks = {} }) {
   return (
     <div className="w01c-voice">
       <StagePlayer>
@@ -272,8 +286,8 @@ function VoiceBoard() {
         </div>
         <div className="w01c-confirm">
           <span className="w01c-confirm-text">检测到「推送给全班」操作</span>
-          <button type="button" className="w01c-confirm-ok">确认推送</button>
-          <button type="button" className="w01c-confirm-cancel">取消</button>
+          <button type="button" className="w01c-confirm-ok" onClick={() => callbacks.onConfirmVoice?.()}>确认推送</button>
+          <button type="button" className="w01c-confirm-cancel" onClick={() => callbacks.onBackToExplain?.()}>取消</button>
         </div>
       </StagePlayer>
     </div>
@@ -328,11 +342,11 @@ function CaseCard({ id, time, tag, tone, selected, anon }) {
   )
 }
 
-function CaseSelectBoard() {
+function CaseSelectBoard({ callbacks = {} }) {
   return (
     <>
       <header className="case-top">
-        <button type="button" className="w01-back"><ArrowLeft aria-hidden="true" /> 返回讲评</button>
+        <button type="button" className="w01-back" onClick={() => callbacks.onBackToExplain?.()}><ArrowLeft aria-hidden="true" /> 返回讲评</button>
         <strong className="case-title">学生案例选取 · 小数除法</strong>
         <div className="case-top-tools">
           <span className="case-pill"><UserRound aria-hidden="true" /> 匿名：开</span>
@@ -366,12 +380,12 @@ function CaseSelectBoard() {
             {caseCards.map((c) => <CaseCard key={c.id} {...c} />)}
           </div>
           <footer className="case-actions">
-            <button type="button"><ChevronLeft aria-hidden="true" /> 上一份</button>
-            <button type="button">下一份 <ChevronRight aria-hidden="true" /></button>
-            <button type="button"><Shuffle aria-hidden="true" /> 随机换一份</button>
-            <button type="button"><Columns2 aria-hidden="true" /> 加入对比</button>
-            <button type="button" className="is-primary"><CornerUpLeft aria-hidden="true" /> 带回讲评区</button>
-            <button type="button"><MonitorUp aria-hidden="true" /> 投屏此案例</button>
+            <button type="button" onClick={() => callbacks.onPrevCase?.()}><ChevronLeft aria-hidden="true" /> 上一份</button>
+            <button type="button" onClick={() => callbacks.onNextCase?.()}>下一份 <ChevronRight aria-hidden="true" /></button>
+            <button type="button" onClick={() => callbacks.onRandomCase?.()}><Shuffle aria-hidden="true" /> 随机换一份</button>
+            <button type="button" onClick={() => callbacks.onCompareCase?.()}><Columns2 aria-hidden="true" /> 加入对比</button>
+            <button type="button" className="is-primary" onClick={() => callbacks.onBackToExplain?.()}><CornerUpLeft aria-hidden="true" /> 带回讲评区</button>
+            <button type="button" onClick={() => callbacks.onCastCase?.()}><MonitorUp aria-hidden="true" /> 投屏此案例</button>
           </footer>
         </section>
 
@@ -394,27 +408,27 @@ function CaseSelectBoard() {
   )
 }
 
-export default function W01View({ mode = 'waiting' }) {
+export default function W01View({ mode = 'waiting', data = {}, uiState = {}, callbacks = {} }) {
   if (mode === 'case') {
     return (
       <BubuShell className="bubu-shell--case">
-        <CaseSelectBoard />
+        <CaseSelectBoard callbacks={callbacks} />
       </BubuShell>
     )
   }
   if (mode === 'explain') {
     return (
       <BubuShell className="bubu-shell--explain">
-        <ExplainBoard />
+        <ExplainBoard callbacks={callbacks} uiState={uiState} />
       </BubuShell>
     )
   }
   if (mode === 'voice') {
-    return <VoiceBoard />
+    return <VoiceBoard callbacks={callbacks} />
   }
   return (
     <BubuShell className="bubu-shell--recycle">
-      <RecycleBoard />
+      <RecycleBoard data={data} uiState={uiState} callbacks={callbacks} />
     </BubuShell>
   )
 }

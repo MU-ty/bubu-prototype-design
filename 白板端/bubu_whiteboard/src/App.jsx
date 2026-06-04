@@ -13,7 +13,7 @@ import SplitView from './components/SplitView.jsx'
 import BallScenario from './components/BallScenario.jsx'
 import InteractionPlaceholder from './components/InteractionPlaceholder.jsx'
 import W01View from './components/W01View.jsx'
-import LiveWhiteboardView from './components/LiveWhiteboardView.jsx'
+import WhiteboardRuntimeContainer from './runtime/WhiteboardRuntimeContainer.jsx'
 
 // 复刻态切换器（dev 导航）：每个锚点图对应一个静态视图，?view= 直达。
 // 交互/动效/功能由 Codex 接手；此处仅做像素级静态复刻。
@@ -32,6 +32,7 @@ const VIEWS = [
     id: 'C02',
     label: 'W00C02 球收起',
     stage: 'A · 骨架',
+    runtimeSceneId: 'ball.dock',
     render: () => (
       <StagePlayer ballCollapsed>
         <SideStrip collapsed />
@@ -42,16 +43,18 @@ const VIEWS = [
     id: 'B01',
     label: 'W00B01 主页',
     stage: 'A · 骨架',
+    runtimeSceneId: 'home.precheck',
     render: () => <HomeView />,
   },
   {
     id: 'B02',
     label: 'W00B02 云空间',
     stage: 'B · 条形',
-    render: ({ setViewId }) => (
+    runtimeSceneId: 'cloud.space',
+    render: () => (
       <StagePlayer>
         <SideStrip docked activeId="cloud" />
-        <CloudSpacePopover onOpenCourseware={() => setViewId('LIVE', { returnViewId: 'B02' })} />
+        <CloudSpacePopover />
       </StagePlayer>
     ),
   },
@@ -59,6 +62,7 @@ const VIEWS = [
     id: 'B04',
     label: 'W00B04 课堂控制',
     stage: 'B · 条形',
+    runtimeSceneId: 'class.control',
     render: () => (
       <StagePlayer>
         <SideStrip docked activeId="classroom" />
@@ -70,6 +74,7 @@ const VIEWS = [
     id: 'B05',
     label: 'W00B05 登录头像',
     stage: 'B · 条形',
+    runtimeSceneId: 'teacher.account',
     render: () => (
       <StagePlayer>
         <SideStrip docked activeId="teacher" />
@@ -81,6 +86,7 @@ const VIEWS = [
     id: 'B07',
     label: 'W00B07 组件',
     stage: 'B · 条形',
+    runtimeSceneId: 'component.library',
     render: () => (
       <StagePlayer>
         <SideStrip docked activeId="component" />
@@ -92,6 +98,7 @@ const VIEWS = [
     id: 'B10',
     label: 'W00B10 下课',
     stage: 'B · 条形',
+    runtimeSceneId: 'dismiss.flow',
     render: () => (
       <StagePlayer>
         <SideStrip docked activeId="dismiss" />
@@ -103,12 +110,14 @@ const VIEWS = [
     id: 'B06',
     label: 'W00B06 白板',
     stage: 'B · 条形',
+    runtimeSceneId: 'board.workspace',
     render: () => <WhiteboardView />,
   },
   {
     id: 'B03',
     label: 'W00B03 电子课本',
     stage: 'B · 条形',
+    runtimeSceneId: 'textbook.reader',
     render: () => (
       <StagePlayer>
         <SideStrip docked activeId="textbook" />
@@ -120,6 +129,7 @@ const VIEWS = [
     id: 'B08',
     label: 'W00B08 分屏',
     stage: 'B · 条形',
+    runtimeSceneId: 'split.layout',
     render: () => <SplitView />,
   },
   {
@@ -138,6 +148,7 @@ const VIEWS = [
     id: 'A03',
     label: 'W00A03 截屏',
     stage: 'C · 悬浮球',
+    runtimeSceneId: 'ball.capture',
     render: () => <BallScenario mode="capture" />,
   },
   {
@@ -156,6 +167,7 @@ const VIEWS = [
     id: 'A06',
     label: 'W00A06 更多',
     stage: 'C · 悬浮球',
+    runtimeSceneId: 'ball.more',
     render: () => <BallScenario mode="more" />,
   },
   {
@@ -168,35 +180,33 @@ const VIEWS = [
     id: 'W01A',
     label: 'W01A 回收',
     stage: 'D · 互动/语音',
+    runtimeSceneId: 'practice.recycle',
     render: () => <W01View mode="waiting" />,
   },
   {
     id: 'W01B',
     label: 'W01B 讲解',
     stage: 'D · 互动/语音',
+    runtimeSceneId: 'practice.explain',
     render: () => <W01View mode="explain" />,
   },
   {
     id: 'W01B2',
     label: 'W01B2 案例选取',
     stage: 'D · 互动/语音',
+    runtimeSceneId: 'practice.caseSelect',
     render: () => <W01View mode="case" />,
   },
   {
     id: 'W01C',
     label: 'W01C 语音',
     stage: 'D · 互动/语音',
+    runtimeSceneId: 'practice.voice',
     render: () => <W01View mode="voice" />,
-  },
-  {
-    id: 'LIVE',
-    label: '运行态链路',
-    stage: 'F · 动态',
-    render: ({ setViewId, returnViewId }) => <LiveWhiteboardView onClose={() => setViewId(returnViewId ?? 'B02', { replace: true })} />,
   },
 ]
 
-const STAGE_ORDER = ['A · 骨架', 'B · 条形', 'C · 悬浮球', 'D · 互动/语音', 'F · 动态']
+const STAGE_ORDER = ['A · 骨架', 'B · 条形', 'C · 悬浮球', 'D · 互动/语音']
 
 function readInitialView() {
   if (typeof window === 'undefined') return VIEWS[0].id
@@ -207,10 +217,22 @@ function readInitialView() {
 function readInitialReturnView() {
   if (typeof window === 'undefined') return 'B02'
   const fromState = window.history.state?.returnViewId
-  if (VIEWS.some((v) => v.id === fromState && v.id !== 'LIVE')) return fromState
+  if (VIEWS.some((v) => v.id === fromState)) return fromState
   const fromQuery = new URLSearchParams(window.location.search).get('returnView')
-  if (VIEWS.some((v) => v.id === fromQuery && v.id !== 'LIVE')) return fromQuery
+  if (VIEWS.some((v) => v.id === fromQuery)) return fromQuery
   return 'B02'
+}
+
+function readRuntimeEnabled() {
+  if (typeof window === 'undefined') return false
+  const params = new URLSearchParams(window.location.search)
+  return params.get('runtime') === '1' || params.get('demo') === 'latest' || params.get('app') === '1'
+}
+
+function readDemoMode() {
+  if (typeof window === 'undefined') return false
+  const params = new URLSearchParams(window.location.search)
+  return params.get('demo') === 'latest' || params.get('app') === '1'
 }
 
 export default function App() {
@@ -220,7 +242,7 @@ export default function App() {
   useEffect(() => {
     const handlePopState = (event) => {
       const nextViewId = VIEWS.some((view) => view.id === event.state?.viewId) ? event.state.viewId : readInitialView()
-      const nextReturnViewId = VIEWS.some((view) => view.id === event.state?.returnViewId && view.id !== 'LIVE')
+      const nextReturnViewId = VIEWS.some((view) => view.id === event.state?.returnViewId)
         ? event.state.returnViewId
         : readInitialReturnView()
       setViewId(nextViewId)
@@ -235,7 +257,6 @@ export default function App() {
     const initialViewId = readInitialView()
     const initialReturnViewId = readInitialReturnView()
     params.set('view', initialViewId)
-    if (initialViewId === 'LIVE') params.set('returnView', initialReturnViewId)
     window.history.replaceState({ viewId: initialViewId, returnViewId: initialReturnViewId }, '', `?${params.toString()}`)
   }, [])
 
@@ -247,8 +268,7 @@ export default function App() {
     setViewId(nextViewId)
     const params = new URLSearchParams(window.location.search)
     params.set('view', nextViewId)
-    if (nextViewId === 'LIVE') params.set('returnView', nextReturnViewId)
-    else params.delete('returnView')
+    params.delete('returnView')
     const state = { viewId: nextViewId, returnViewId: nextReturnViewId }
     if (options.replace) window.history.replaceState(state, '', `?${params.toString()}`)
     else window.history.pushState(state, '', `?${params.toString()}`)
@@ -256,30 +276,42 @@ export default function App() {
 
   const current = VIEWS.find((v) => v.id === viewId) ?? VIEWS[0]
   const stages = STAGE_ORDER.filter((stage) => VIEWS.some((v) => v.stage === stage))
+  const runtimeEnabled = readRuntimeEnabled()
+  const demoMode = readDemoMode()
 
   return (
-    <div className="wb-app">
-      <nav className="wb-devbar" aria-label="复刻态切换器">
-        <span className="wb-devbar-brand">步步白板 · 复刻态</span>
-        {stages.map((stage) => (
-          <div key={stage} className="wb-devbar-group">
-            <span className="wb-devbar-stage">{stage}</span>
-            {VIEWS.filter((v) => v.stage === stage).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  className={`wb-devbar-btn ${v.id === viewId ? 'is-active' : ''}`}
-                  onClick={() => navigateToView(v.id)}
-                >
-                {v.label}
-              </button>
-            ))}
-          </div>
-        ))}
-      </nav>
+    <div className={`wb-app${demoMode ? ' wb-app--demo' : ''}`} data-demo-mode={String(demoMode)}>
+      {!demoMode ? (
+        <nav className="wb-devbar" aria-label="复刻态切换器">
+          <span className="wb-devbar-brand">步步白板 · 复刻态</span>
+          {stages.map((stage) => (
+            <div key={stage} className="wb-devbar-group">
+              <span className="wb-devbar-stage">{stage}</span>
+              {VIEWS.filter((v) => v.stage === stage).map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`wb-devbar-btn ${v.id === viewId ? 'is-active' : ''}`}
+                    onClick={() => navigateToView(v.id)}
+                  >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+      ) : null}
 
       <main className="wb-viewport">
-        <div className="wb-screen">{current.render({ setViewId: navigateToView, returnViewId })}</div>
+        <div className="wb-screen">
+          {runtimeEnabled && current.runtimeSceneId ? (
+            <WhiteboardRuntimeContainer
+              sceneId={current.runtimeSceneId}
+              navigateToView={navigateToView}
+              fallback={() => current.render({ setViewId: navigateToView, returnViewId })}
+            />
+          ) : current.render({ setViewId: navigateToView, returnViewId })}
+        </div>
       </main>
     </div>
   )

@@ -1,0 +1,548 @@
+import { useEffect, useRef } from 'react'
+import BallScenario from '../components/BallScenario.jsx'
+import BallRadial from '../components/BallRadial.jsx'
+import ClassControlPopover from '../components/ClassControlPopover.jsx'
+import CloudSpacePopover from '../components/CloudSpacePopover.jsx'
+import ComponentsPopover from '../components/ComponentsPopover.jsx'
+import DismissDialog from '../components/DismissDialog.jsx'
+import FloatingBall from '../components/FloatingBall.jsx'
+import HomeView from '../components/HomeView.jsx'
+import SplitView from '../components/SplitView.jsx'
+import StagePlayer from '../components/StagePlayer.jsx'
+import TeacherAccountPopover from '../components/TeacherAccountPopover.jsx'
+import TextbookPopover from '../components/TextbookPopover.jsx'
+import W01View from '../components/W01View.jsx'
+import SideStrip from '../components/SideStrip.jsx'
+import WhiteboardView from '../components/WhiteboardView.jsx'
+import { useWhiteboardRuntime } from '../hooks/useWhiteboardRuntime.js'
+import {
+  selectBallScenarioProps,
+  selectClassControlProps,
+  selectCloudSpaceProps,
+  selectFloatingBallProps,
+  selectHomeViewProps,
+  selectTeacherAccountProps,
+  selectWhiteboardViewProps,
+  selectW01RecycleProps,
+} from './whiteboardRuntimeSelectors.js'
+
+const stripViewMap = {
+  home: 'B01',
+  cloud: 'B02',
+  textbook: 'B03',
+  classroom: 'B04',
+  teacher: 'B05',
+  component: 'B07',
+  board: 'B06',
+  split: 'B08',
+  more: 'A06',
+  dismiss: 'B10',
+}
+
+const ballSceneToolMap = {
+  'ball.capture': 'capture',
+  'ball.more': 'more',
+}
+
+function boundsFromElement(element) {
+  const rect = element?.getBoundingClientRect()
+  return {
+    left: rect?.left ?? 0,
+    top: rect?.top ?? 0,
+    width: rect?.width ?? 1180,
+    height: rect?.height ?? 664,
+  }
+}
+
+function boundsFromEvent(event) {
+  return boundsFromElement(event.currentTarget?.closest?.('.wb-stage, .wb-board, .wb-split, .wb-home') ?? event.currentTarget?.parentElement)
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value))
+}
+
+function panelAnchorTransform(strip = {}) {
+  const deltaX = clamp((strip.x ?? 18) - 18, -36, 96)
+  const deltaY = clamp((strip.y ?? 86) - 86, -28, 46)
+  const collapsedNudge = strip.collapsed ? (strip.edge === 'right' ? -18 : 18) : 0
+  return {
+    x: deltaX + collapsedNudge,
+    y: deltaY,
+  }
+}
+
+function RuntimePanelAnchor({ runtime, panelId, children }) {
+  const strip = runtime.state.stripState ?? {}
+  const transform = panelAnchorTransform(strip)
+  return (
+    <div
+      className="wb-runtime-panel-anchor"
+      data-runtime-source="useWhiteboardRuntime"
+      data-panel-id={panelId}
+      data-strip-edge={strip.edge ?? 'left'}
+      data-strip-x={Math.round(strip.x ?? 18)}
+      data-strip-y={Math.round(strip.y ?? 86)}
+      data-panel-follow-x={Math.round(transform.x)}
+      data-panel-follow-y={Math.round(transform.y)}
+      data-panel-lifecycle={strip.lifecycle ?? 'ready'}
+      style={{
+        '--runtime-panel-x': `${transform.x}px`,
+        '--runtime-panel-y': `${transform.y}px`,
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
+function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
+  const pointerRef = useRef(null)
+  const offsetRef = useRef({ x: 0, y: 0 })
+  const startRef = useRef({ x: 0, y: 0 })
+  const movedRef = useRef(false)
+  const dragStartedRef = useRef(false)
+  const clickGuardRef = useRef(false)
+  const strip = runtime.state.stripState ?? {}
+  const resolvedActiveId = activeId ?? strip.activePanel ?? 'home'
+  const left = strip.collapsed && strip.edge !== 'right' ? 0 : (strip.x ?? 16)
+  const top = strip.y ?? 86
+  const stripClass = [
+    'is-runtime',
+    strip.lifecycle === 'dragging' || strip.lifecycle === 'targetHover' ? 'is-dragging' : '',
+    strip.edge && strip.edge !== 'none' ? `is-edge-${strip.edge}` : '',
+  ].filter(Boolean).join(' ')
+  const stripProps = {
+    collapsed: Boolean(strip.collapsed),
+    docked: true,
+    activeId,
+    className: stripClass,
+    style: { left: `${left}px`, top: `${top}px` },
+    dataAttrs: {
+      'data-runtime-source': 'useWhiteboardRuntime',
+      'data-strip-edge': strip.edge ?? 'left',
+      'data-strip-collapsed': String(Boolean(strip.collapsed)),
+      'data-active-panel': resolvedActiveId,
+      'data-strip-lifecycle': strip.lifecycle ?? 'ready',
+    },
+    callbacks: {
+      onExpand: () => runtime.actions.toggleStripCollapse(false),
+      onCollapse: () => runtime.actions.toggleStripCollapse(true),
+      onItemClick: (item) => {
+        if (clickGuardRef.current) {
+          clickGuardRef.current = false
+          return
+        }
+        const viewId = stripViewMap[item.id]
+        if (item.id === resolvedActiveId && item.id !== 'home') {
+          runtime.actions.closeStripPanel(item.id)
+          sceneContext.navigateToView?.('B01', { returnViewId: viewId })
+          return
+        }
+        runtime.actions.openStripPanel(item.id)
+        if (viewId) sceneContext.navigateToView?.(viewId, { returnViewId: 'B01' })
+      },
+      onPointerDown: (event) => {
+        if (event.button !== 0) return
+        const bounds = boundsFromEvent(event)
+        pointerRef.current = event.pointerId
+        movedRef.current = false
+        dragStartedRef.current = false
+        clickGuardRef.current = false
+        startRef.current = { x: event.clientX, y: event.clientY }
+        offsetRef.current = {
+          x: event.clientX - bounds.left - (strip.x ?? 16),
+          y: event.clientY - bounds.top - (strip.y ?? 86),
+        }
+      },
+      onPointerMove: (event) => {
+        if (pointerRef.current !== event.pointerId) return
+        const distance = Math.hypot(event.clientX - startRef.current.x, event.clientY - startRef.current.y)
+        if (distance < 6 && !movedRef.current) return
+        movedRef.current = true
+        const bounds = boundsFromEvent(event)
+        if (!dragStartedRef.current) {
+          dragStartedRef.current = true
+          try {
+            event.currentTarget.setPointerCapture?.(event.pointerId)
+          } catch {}
+          runtime.actions.startStripDrag({ bounds: { width: bounds.width, height: bounds.height } })
+        }
+        runtime.actions.moveStrip({
+          x: event.clientX - bounds.left - offsetRef.current.x,
+          y: event.clientY - bounds.top - offsetRef.current.y,
+          bounds: { width: bounds.width, height: bounds.height },
+        })
+      },
+      onPointerUp: (event) => {
+        if (pointerRef.current !== event.pointerId) return
+        const bounds = boundsFromEvent(event)
+        pointerRef.current = null
+        dragStartedRef.current = false
+        if (movedRef.current) {
+          clickGuardRef.current = true
+          runtime.actions.endStripDrag({
+            x: event.clientX - bounds.left - offsetRef.current.x,
+            y: event.clientY - bounds.top - offsetRef.current.y,
+            bounds: { width: bounds.width, height: bounds.height },
+          })
+        }
+        try {
+          event.currentTarget.releasePointerCapture?.(event.pointerId)
+        } catch {}
+      },
+      onPointerCancel: (event) => {
+        pointerRef.current = null
+        dragStartedRef.current = false
+        try {
+          event.currentTarget.releasePointerCapture?.(event.pointerId)
+        } catch {}
+      },
+    },
+  }
+
+  useEffect(() => {
+    if (!resolvedActiveId || strip.activePanel === resolvedActiveId) return
+    if (strip.lifecycle === 'dragging' || strip.lifecycle === 'targetHover') return
+    runtime.actions.dispatch({ type: 'SYNC_STRIP_ACTIVE_PANEL', panelId: resolvedActiveId })
+  }, [resolvedActiveId, runtime.actions, strip.activePanel, strip.lifecycle])
+
+  useEffect(() => {
+    if (!['ready', 'open'].includes(strip.lifecycle ?? 'ready')) return undefined
+    if (strip.collapsed) return undefined
+    if (!strip.edge || strip.edge === 'none') return undefined
+    const timer = window.setTimeout(() => {
+      runtime.actions.toggleStripCollapse(true)
+    }, 1800)
+    return () => window.clearTimeout(timer)
+  }, [runtime.actions, strip.collapsed, strip.edge, strip.lifecycle])
+
+  return <SideStrip {...stripProps} />
+}
+
+function RuntimeFloatingBallOverlay({ runtime }) {
+  const props = selectFloatingBallProps(runtime)
+  const toolScenarioProps = runtime.state.toolPanelOpen
+    ? selectBallScenarioProps(runtime, runtime.state.activeTool ?? 'pen')
+    : null
+  const stageRef = useRef(null)
+  const pointerRef = useRef(null)
+  const bootstrappedRef = useRef(false)
+  const offsetRef = useRef({ x: 0, y: 0 })
+  const movedRef = useRef(false)
+  const { data, uiState, transientState, callbacks, motionPreset } = props
+  const left = data.position.x
+  const top = data.position.y
+  const dragPhase = uiState.dragPhase ?? 'idle'
+  const ballClass = [
+    'wb-runtime-floating-ball',
+    dragPhase !== 'idle' ? `is-${dragPhase}` : '',
+    uiState.collapsed ? 'is-collapsed' : '',
+    uiState.dockEdge && uiState.dockEdge !== 'none' ? `is-edge-${uiState.dockEdge}` : '',
+  ].filter(Boolean).join(' ')
+  const ballDataAttrs = {
+    'data-runtime-source': uiState.source,
+    'data-dock-edge': uiState.dockEdge,
+    'data-collapsed': String(uiState.collapsed),
+    'data-drag-phase': dragPhase,
+    'data-hover-target': transientState.hoverTarget,
+    'data-drop-result': transientState.dropResult,
+    'data-motion-preset': motionPreset.id,
+  }
+
+  const pointerPayload = (event) => {
+    const bounds = boundsFromElement(stageRef.current)
+    return {
+      x: event.clientX - bounds.left - offsetRef.current.x,
+      y: event.clientY - bounds.top - offsetRef.current.y,
+      bounds: { width: bounds.width, height: bounds.height },
+    }
+  }
+
+  const handlePointerDown = (event) => {
+    if (event.button !== 0) return
+    const bounds = boundsFromElement(stageRef.current)
+    pointerRef.current = event.pointerId
+    movedRef.current = false
+    offsetRef.current = {
+      x: event.clientX - bounds.left - left,
+      y: event.clientY - bounds.top - top,
+    }
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    } catch {}
+    callbacks.onDragStart?.({ bounds: { width: bounds.width, height: bounds.height } })
+  }
+
+  const handlePointerMove = (event) => {
+    if (pointerRef.current !== event.pointerId) return
+    movedRef.current = true
+    callbacks.onDragMove?.(pointerPayload(event))
+  }
+
+  const handlePointerUp = (event) => {
+    if (pointerRef.current !== event.pointerId) return
+    const payload = pointerPayload(event)
+    pointerRef.current = null
+    callbacks.onDragEnd?.(payload)
+    try {
+      event.currentTarget.releasePointerCapture?.(event.pointerId)
+    } catch {}
+  }
+
+  const handleClick = () => {
+    if (movedRef.current) {
+      movedRef.current = false
+      return
+    }
+    const bounds = boundsFromElement(stageRef.current)
+    callbacks.onToggleBall?.({ width: bounds.width, height: bounds.height })
+  }
+  const handleCenterClick = () => {
+    if (runtime.state.toolPanelOpen) {
+      callbacks.onCenterClick?.()
+      return
+    }
+    const bounds = boundsFromElement(stageRef.current)
+    callbacks.onToggleBall?.({ width: bounds.width, height: bounds.height })
+  }
+
+  useEffect(() => {
+    if (bootstrappedRef.current) return
+    if (uiState.ballOpen || uiState.dockEdge !== 'none' || uiState.collapsed) return
+    const bounds = boundsFromElement(stageRef.current)
+    bootstrappedRef.current = true
+    callbacks.onDragEnd?.({
+      x: Math.max(0, bounds.width - data.size - 4),
+      y: top,
+      bounds: { width: bounds.width, height: bounds.height },
+    })
+  }, [callbacks, data.size, top, uiState.ballOpen, uiState.collapsed, uiState.dockEdge])
+
+  return (
+    <div
+      ref={stageRef}
+      className="wb-runtime-floating-stage"
+      data-runtime-scene="ball.dock"
+      data-runtime-source="useWhiteboardRuntime"
+      data-tool-panel-open={String(Boolean(runtime.state.toolPanelOpen))}
+      data-active-tool={runtime.state.activeTool ?? 'pen'}
+    >
+      {toolScenarioProps ? (
+        <div className="wb-runtime-tool-scenario" data-runtime-source="useWhiteboardRuntime" data-active-tool={runtime.state.activeTool ?? 'pen'}>
+          <BallScenario {...toolScenarioProps} />
+        </div>
+      ) : uiState.ballOpen ? (
+        <div
+          className="wb-runtime-radial-anchor"
+          data-runtime-source={uiState.source}
+          data-dock-edge={uiState.dockEdge}
+          style={{ left: `${left + 38}px`, top: `${top + 38}px` }}
+        >
+          <BallRadial
+            expanded
+            activeId={runtime.state.activeTool ?? 'pen'}
+            callbacks={{ onToolSelect: callbacks.onToolSelect, onCenterClick: handleCenterClick }}
+          />
+        </div>
+      ) : (
+        <FloatingBall
+          collapsed={uiState.collapsed}
+          className={ballClass}
+          style={{ left: `${left}px`, top: `${top}px`, right: 'auto', transform: 'none' }}
+          dataAttrs={ballDataAttrs}
+          callbacks={{
+            onPointerDown: handlePointerDown,
+            onPointerMove: handlePointerMove,
+            onPointerUp: handlePointerUp,
+            onPointerCancel: handlePointerUp,
+            onClick: handleClick,
+          }}
+        />
+      )}
+      <div className="wb-runtime-floating-hitlog" aria-hidden="true">
+        edge={uiState.dockEdge};collapsed={String(uiState.collapsed)};phase={dragPhase}
+      </div>
+    </div>
+  )
+}
+
+function FloatingBallRuntimeStage({ runtime, sceneContext = {} }) {
+  return (
+    <StagePlayer ballCollapsed showBall={false}>
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId={runtime.state.stripState?.activePanel ?? 'board'} />
+      <RuntimeFloatingBallOverlay runtime={runtime} />
+    </StagePlayer>
+  )
+}
+
+function RuntimeW01Stage({ runtime, sceneContext = {}, mode = 'waiting' }) {
+  const props = selectW01RecycleProps(runtime)
+  const callbacks = {
+    ...props.callbacks,
+    onStartExplain: () => {
+      props.callbacks?.onStartExplain?.()
+      sceneContext.navigateToView?.('W01B', { returnViewId: 'W01A' })
+    },
+    onOpenCaseSelect: () => sceneContext.navigateToView?.('W01B2', { returnViewId: 'W01B' }),
+    onOpenVoice: () => sceneContext.navigateToView?.('W01C', { returnViewId: 'W01B' }),
+    onBackToExplain: () => sceneContext.navigateToView?.('W01B', { returnViewId: 'W01B2' }),
+    onReturnNextPage: () => {
+      runtime.actions.returnNextPage?.()
+      sceneContext.navigateToView?.('B06', { returnViewId: 'W01B' })
+    },
+    onConfirmVoice: () => {
+      runtime.actions.voiceCommand?.('push_exercise')
+      sceneContext.navigateToView?.('W01A', { returnViewId: 'W01C' })
+    },
+    onPrevCase: () => runtime.actions.dispatch({ type: 'API_BUSY', message: '已切换到上一份学生案例 mock API' }),
+    onNextCase: () => runtime.actions.dispatch({ type: 'API_BUSY', message: '已切换到下一份学生案例 mock API' }),
+    onRandomCase: () => runtime.actions.dispatch({ type: 'RUN_DIRECT_ACTION', action: 'RANDOM_STUDENT' }),
+    onCompareCase: () => runtime.actions.dispatch({ type: 'API_BUSY', message: '已加入对比案例 mock API' }),
+    onCastCase: () => runtime.actions.dispatch({ type: 'RUN_DIRECT_ACTION', action: 'CAST_WHITEBOARD' }),
+  }
+  return (
+    <>
+      <W01View {...props} mode={mode} callbacks={callbacks} />
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="classroom" />
+      <RuntimeFloatingBallOverlay runtime={runtime} />
+    </>
+  )
+}
+
+const sceneRenderers = {
+  'ball.dock': (runtime, sceneContext = {}) => <FloatingBallRuntimeStage runtime={runtime} sceneContext={sceneContext} />,
+  'ball.more': (runtime, sceneContext = {}) => <FloatingBallRuntimeStage runtime={runtime} sceneContext={sceneContext} />,
+  'home.precheck': (runtime, sceneContext = {}) => {
+    const props = selectHomeViewProps(runtime)
+    return (
+      <>
+        <HomeView {...props} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="home" />} />
+        <RuntimeFloatingBallOverlay runtime={runtime} />
+      </>
+    )
+  },
+  'teacher.account': (runtime, sceneContext = {}) => {
+    const props = selectTeacherAccountProps(runtime)
+    return (
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+        <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="teacher" />
+        <RuntimePanelAnchor runtime={runtime} panelId="teacher">
+          <TeacherAccountPopover {...props} />
+        </RuntimePanelAnchor>
+      </StagePlayer>
+    )
+  },
+  'cloud.space': (runtime, sceneContext = {}) => {
+    const props = selectCloudSpaceProps(runtime)
+    return (
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+        <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="cloud" />
+        <RuntimePanelAnchor runtime={runtime} panelId="cloud">
+          <CloudSpacePopover
+            {...props}
+            callbacks={{
+              ...props.callbacks,
+              onClose: () => {
+                runtime.actions.closeStripPanel('cloud')
+                sceneContext.navigateToView?.('B01', { returnViewId: 'B02' })
+              },
+            }}
+            onOpenCourseware={({ mode } = {}) => {
+              sceneContext.navigateToView?.('B06', { returnViewId: 'B02' })
+            }}
+          />
+        </RuntimePanelAnchor>
+      </StagePlayer>
+    )
+  },
+  'textbook.reader': (runtime, sceneContext = {}) => (
+    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="textbook" />
+      <RuntimePanelAnchor runtime={runtime} panelId="textbook">
+        <TextbookPopover />
+      </RuntimePanelAnchor>
+    </StagePlayer>
+  ),
+  'class.control': (runtime, sceneContext = {}) => {
+    const props = selectClassControlProps(runtime)
+    return (
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+        <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="classroom" />
+        <RuntimePanelAnchor runtime={runtime} panelId="classroom">
+          <ClassControlPopover {...props} />
+        </RuntimePanelAnchor>
+      </StagePlayer>
+    )
+  },
+  'component.library': (runtime, sceneContext = {}) => (
+    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="component" />
+      <RuntimePanelAnchor runtime={runtime} panelId="component">
+        <ComponentsPopover />
+      </RuntimePanelAnchor>
+    </StagePlayer>
+  ),
+  'board.workspace': (runtime, sceneContext = {}) => {
+    const props = selectWhiteboardViewProps(runtime)
+    return (
+      <>
+        <WhiteboardView {...props} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="board" />} />
+        <RuntimeFloatingBallOverlay runtime={runtime} />
+      </>
+    )
+  },
+  'split.layout': (runtime, sceneContext = {}) => (
+    <>
+      <SplitView uiState={{ source: 'runtime', publicDisplay: true }} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="split" />} />
+      <RuntimeFloatingBallOverlay runtime={runtime} />
+    </>
+  ),
+  'dismiss.flow': (runtime, sceneContext = {}) => (
+    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="dismiss" />
+      <RuntimePanelAnchor runtime={runtime} panelId="dismiss">
+        <DismissDialog />
+      </RuntimePanelAnchor>
+    </StagePlayer>
+  ),
+  'ball.capture': (runtime) => {
+    const props = selectBallScenarioProps(runtime, 'capture')
+    return <BallScenario {...props} />
+  },
+  'practice.recycle': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="waiting" />,
+  'practice.explain': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="explain" />,
+  'practice.caseSelect': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="case" />,
+  'practice.voice': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="voice" />,
+}
+
+export default function WhiteboardRuntimeContainer({ sceneId, fallback, navigateToView }) {
+  const runtime = useWhiteboardRuntime()
+  const renderScene = sceneRenderers[sceneId]
+
+  useEffect(() => {
+    const sceneTool = ballSceneToolMap[sceneId]
+    const needsSceneTool = sceneTool
+      && (
+        runtime.state.activeTool !== sceneTool
+        || !runtime.state.toolPanelOpen
+        || (sceneTool === 'capture' && !runtime.state.captureTask)
+      )
+    if (needsSceneTool) {
+      runtime.actions.dispatch({ type: 'SELECT_TOOL', tool: sceneTool, label: sceneTool })
+    }
+    if (sceneId === 'practice.recycle' && (!runtime.state.practiceSession || runtime.state.practiceStage === 'idle')) {
+      runtime.actions.dispatch({ type: 'RUN_DIRECT_ACTION', action: 'PUSH_PRACTICE' })
+    }
+  }, [runtime.actions, runtime.state.activeTool, runtime.state.captureTask, runtime.state.practiceSession, runtime.state.practiceStage, runtime.state.toolPanelOpen, sceneId])
+
+  if (!renderScene) return fallback?.() ?? null
+
+  return (
+    <div className="wb-runtime-container" data-runtime-scene={sceneId} data-runtime-source="useWhiteboardRuntime">
+      {renderScene(runtime, { navigateToView })}
+    </div>
+  )
+}
+
+export const runtimeSceneIds = Object.freeze(Object.keys(sceneRenderers))

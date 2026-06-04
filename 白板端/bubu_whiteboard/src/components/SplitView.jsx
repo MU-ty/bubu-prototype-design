@@ -20,10 +20,12 @@ function PaneFrame() {
 }
 
 // W00B08 分屏：全屏四窗格布局编辑态
-export default function SplitView() {
+export default function SplitView({ stripProps = {}, stripSlot = null, uiState = {} }) {
   const d = splitData
+  const isRuntime = uiState.source === 'runtime'
+  const publicDisplay = uiState.publicDisplay ?? isRuntime
   return (
-    <div className="wb-split">
+    <div className="wb-split" data-runtime-source={uiState.source ?? 'fixture'} data-public-display={String(publicDisplay)}>
       <header className="wb-split-top">
         <span className="wb-split-time">{d.topbar.time} <i className="wb-split-live" /> {d.topbar.status}</span>
         <span className="wb-split-title">{d.topbar.title}<b>{d.topbar.mode}</b></span>
@@ -34,8 +36,8 @@ export default function SplitView() {
         </div>
       </header>
 
-      <SideStrip docked activeId="split" />
-      <FloatingBall collapsed={false} />
+      {stripSlot ?? <SideStrip docked activeId="split" {...stripProps} />}
+      {!isRuntime ? <FloatingBall collapsed={false} /> : null}
 
       <div className="wb-split-grid">
         <section className="wb-pane">
@@ -95,7 +97,11 @@ export default function SplitView() {
           <p className="wb-pane-line">第 3 题　解不等式：5x − 3 ≤ 2x + 6</p>
           <div className="wb-split-answers">
             <div className="wb-split-ans is-stu"><small>学生答案</small><p>5x − 3 ≤ 2x + 6</p><p>3x ≤ 9</p><p>x ≤ 3 ✓</p></div>
-            <div className="wb-split-ans"><small>正确答案</small><p>5x − 3 ≤ 2x + 6</p><p>3x ≤ 9</p><p>x ≤ 3</p></div>
+            {publicDisplay ? (
+              <div className="wb-split-ans is-public-safe"><small>讲评依据</small><p>已切换为公开展示</p><p>大屏仅展示学生作答过程</p></div>
+            ) : (
+              <div className="wb-split-ans"><small>正确答案</small><p>5x − 3 ≤ 2x + 6</p><p>3x ≤ 9</p><p>x ≤ 3</p></div>
+            )}
           </div>
         </section>
 

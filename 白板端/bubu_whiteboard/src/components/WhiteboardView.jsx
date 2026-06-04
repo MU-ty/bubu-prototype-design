@@ -1,27 +1,127 @@
-import { Plus, ChevronLeft, ChevronRight, Eraser, RotateCcw, Save, Grid2x2, CornerUpLeft, CheckCircle2 } from 'lucide-react'
+import { Plus, ChevronLeft, ChevronRight, Eraser, RotateCcw, Save, Grid2x2, CornerUpLeft, CheckCircle2, ShieldCheck, Cloud } from 'lucide-react'
 import SideStrip from './SideStrip.jsx'
 import BallRadial from './BallRadial.jsx'
 
-// W00B06 白板：全屏黑/白板（深绿黑板，无课件栏）
-export default function WhiteboardView() {
+export default function WhiteboardView({ data, uiState = {}, callbacks = {}, stripProps = {}, stripSlot = null }) {
+  const isRuntime = uiState.source === 'runtime'
+  const page = data?.page ?? {}
+  const sourceLayer = data?.sourceLayer
+  const objectLayer = data?.objectLayer ?? { annotations: [], objects: [] }
+  const title = page.title ?? '例1：解不等式  2x + 3 > 7'
+  const subtitle = page.subtitle
+  const solutionSteps = page.body?.length ? page.body : ['2x + 3 > 7', '2x > 4', 'x > 2']
+  const note = page.note ?? '思路：'
+  const isCoursewarePlayer = isRuntime && sourceLayer && ['courseware', 'homework-review', 'class-record'].includes(sourceLayer.type)
+  const sourceModeLabel = sourceLayer?.mode === 'present'
+    ? '正在放映'
+    : sourceLayer?.mode === 'review'
+      ? '只读讲评'
+      : '只读打开'
   return (
-    <div className="wb-board">
-      <SideStrip docked activeId="board" />
-      <BallRadial className="wb-radial--board" expanded={false} />
+    <div
+      className={`wb-board${isRuntime ? ' is-runtime' : ''}${isCoursewarePlayer ? ' wb-board--courseware' : ''}`}
+      data-runtime-source={uiState.source ?? 'fixture'}
+      data-source-resource-id={sourceLayer?.resourceId ?? ''}
+      data-source-checksum={sourceLayer?.sourceChecksum ?? ''}
+      data-source-annotation-policy={sourceLayer?.annotationPolicy ?? ''}
+      data-source-readonly={String(sourceLayer?.readonly ?? true)}
+      data-current-material-mode={sourceLayer?.mode ?? ''}
+    >
+      {stripSlot ?? <SideStrip docked activeId="board" {...stripProps} />}
+      {!isRuntime ? <BallRadial className="wb-radial--board" expanded={false} /> : null}
 
-      <div className="wb-board-content">
-        <h2 className="wb-chalk-title">例1：解不等式  2x + 3 &gt; 7</h2>
+      <div className={`wb-board-content${isCoursewarePlayer ? ' wb-board-content--courseware' : ''}`}>
+        {isCoursewarePlayer ? (
+          <div className="wb-courseware-player" data-panel="courseware-player" data-courseware-mode={sourceLayer.mode}>
+            <div className="wb-courseware-topbar">
+              <span>{sourceModeLabel}</span>
+              <strong>{sourceLayer.title}</strong>
+              <em>Office 式只读源层</em>
+            </div>
+            <div className="wb-courseware-shell">
+              <aside className="wb-courseware-thumbs" aria-label="课件缩略图">
+                {[8, 9, 10].map((pageNumber) => (
+                  <button
+                    type="button"
+                    key={pageNumber}
+                    className={pageNumber === 9 ? 'is-active' : ''}
+                    aria-label={`课件第 ${pageNumber} 页`}
+                  >
+                    <span>第 {pageNumber} 页</span>
+                    <i />
+                  </button>
+                ))}
+              </aside>
+              <section className="wb-courseware-slide" data-source-readonly="true">
+                <div className="wb-slide-ribbon">只读 PPT 源文件</div>
+                <p className="wb-slide-kicker">八年级（下） · 第二章 · 一元一次不等式</p>
+                <h2>{title}</h2>
+                <div className="wb-slide-equation">2x + 3 &gt; 7</div>
+                <div className="wb-slide-grid">
+                  <div>
+                    <b>解：</b>
+                    {solutionSteps.map((step, index) => (
+                      <span key={`${step}-slide-${index}`}>{step}</span>
+                    ))}
+                  </div>
+                  <div>
+                    <b>思路：</b>
+                    <span>1. 移项</span>
+                    <span>2. 合并同类项</span>
+                    <span>3. 系数化为 1</span>
+                  </div>
+                </div>
+              </section>
+              <aside className="wb-courseware-inspector">
+                <strong>课件信息</strong>
+                <span>源ID：{sourceLayer.resourceId}</span>
+                <span>源校验：{sourceLayer.sourceChecksum ?? '未返回'}</span>
+                <span>权限：源文件只读</span>
+                <small><ShieldCheck aria-hidden="true" /> 已连接教师云空间</small>
+              </aside>
+            </div>
+            <div className="wb-courseware-footer">
+              <button type="button"><ChevronLeft aria-hidden="true" /> 上一页</button>
+              <span>课件第 09 页 · {sourceLayer.mode === 'present' ? '全屏放映' : '只读打开'}</span>
+              <button type="button">下一页 <ChevronRight aria-hidden="true" /></button>
+              <button type="button" onClick={() => callbacks.onSaveAnnotationCopy?.(sourceLayer?.resourceId)}>
+                <Save aria-hidden="true" /> 保存副本
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {isRuntime && sourceLayer ? (
+          <div className="wb-board-source-card" data-panel="board-source-layer">
+            <span><Cloud aria-hidden="true" /> {sourceModeLabel}</span>
+            <strong>{sourceLayer.title}</strong>
+            <div className="wb-board-source-meta">
+              <code>源ID：{sourceLayer.resourceId}</code>
+              <code>源校验：{sourceLayer.sourceChecksum ?? '未返回'}</code>
+            </div>
+            <small><ShieldCheck aria-hidden="true" /> 源层只读 · 批注保存在上层对象层</small>
+          </div>
+        ) : null}
+        <h2 className="wb-chalk-title">{title}</h2>
+        {isRuntime && subtitle ? <p className="wb-chalk-subtitle">{subtitle}</p> : null}
         <div className="wb-chalk-solve">
-          <span>解：  2x + 3 &gt; 7</span>
-          <span>2x &gt; 4</span>
-          <span className="wb-chalk-underline">x &gt; 2</span>
+          {solutionSteps.map((step, index) => (
+            <span key={`${step}-${index}`} className={index === solutionSteps.length - 1 ? 'wb-chalk-underline' : ''}>
+              {index === 0 ? `解：  ${step}` : step}
+            </span>
+          ))}
         </div>
         <div className="wb-chalk-thought">
-          <strong>思路：</strong>
+          <strong>{note.startsWith('思路') ? note : '思路：'}</strong>
           <span>1. 移项</span>
           <span>2. 合并同类项</span>
           <span>3. 系数化为 1</span>
         </div>
+        {isRuntime ? (
+          <div className="wb-board-layer-state" data-panel="board-object-layer">
+            <span>对象层：批注 {objectLayer.annotations?.length ?? 0} · 图形 {objectLayer.objects?.length ?? 0}</span>
+            <span>保存状态：{uiState.saveState ?? 'clean'}</span>
+          </div>
+        ) : null}
 
         <div className="wb-chalk-axis">
           <div className="wb-chalk-axis-line" />
@@ -82,7 +182,7 @@ export default function WhiteboardView() {
 
       <div className="wb-board-toolbar">
         <div className="wb-board-tb-group">
-          <span className="wb-board-page">1 / 5</span>
+          <span className="wb-board-page">{data?.pageLabel ?? '1 / 5'}</span>
           <button type="button"><Plus aria-hidden="true" /> 新增页</button>
           <button type="button"><ChevronLeft aria-hidden="true" /> 上一页</button>
           <button type="button">下一页 <ChevronRight aria-hidden="true" /></button>
@@ -90,7 +190,7 @@ export default function WhiteboardView() {
         <div className="wb-board-tb-group">
           <button type="button"><Eraser aria-hidden="true" /> 清屏</button>
           <button type="button"><RotateCcw aria-hidden="true" /> 恢复清屏</button>
-          <button type="button"><Save aria-hidden="true" /> 保存本页</button>
+          <button type="button" onClick={() => callbacks.onSaveAnnotationCopy?.(sourceLayer?.resourceId)}><Save aria-hidden="true" /> 保存本页</button>
           <button type="button"><Grid2x2 aria-hidden="true" /> 缩略图</button>
         </div>
         <div className="wb-board-tb-group wb-board-back">

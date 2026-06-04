@@ -63,10 +63,17 @@ function discGradient(center) {
   return `conic-gradient(from 0deg, rgba(255,255,255,.96) 0deg ${a0}deg, #e3edff ${a0}deg ${a1}deg, rgba(255,255,255,.96) ${a1}deg 360deg)`
 }
 
-export default function BallRadial({ className = '', expanded = true, activeId = 'pen' }) {
+export default function BallRadial({
+  className = '',
+  expanded = true,
+  activeId = 'pen',
+  ringItems = ballRingItems,
+  secondaryItems = SEC_ITEMS,
+  callbacks = {},
+}) {
   // 展开中心 = 被点击一环项的角度
-  const activeAngle = (ballRingItems.find((i) => i.id === activeId) || { angle: 26 }).angle
-  const secItems = expanded ? SEC_ITEMS[activeId] : null
+  const activeAngle = (ringItems.find((i) => i.id === activeId) || { angle: 26 }).angle
+  const secItems = expanded ? secondaryItems[activeId] : null
   const secStep = SEC_STEP[activeId] || 20
   // 二环展开中心：默认被点击项角度，部分态（如选择）按锚点向盘空白侧偏移
   const secCenter = SEC_CENTER[activeId] ?? activeAngle
@@ -88,18 +95,26 @@ export default function BallRadial({ className = '', expanded = true, activeId =
   return (
     <div className={`wb-radial ${className}`}>
       <span className="wb-radial-disc" style={{ background: discGradient(activeAngle) }} />
-      {ballRingItems.map((item) => {
+      {ringItems.map((item) => {
         const Icon = iconMap[item.icon]
         const { x, y } = polar(item.angle, RADIUS)
         return (
-          <button key={item.id} type="button" className={`wb-radial-item ${item.id === activeId ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+          <button
+            key={item.id}
+            type="button"
+            className={`wb-radial-item ${item.id === activeId ? 'is-active' : ''}`}
+            style={{ transform: `translate(${x}px, ${y}px)` }}
+            onClick={() => callbacks.onToolSelect?.(item.id)}
+          >
             <Icon aria-hidden="true" />
             <span>{item.label}</span>
           </button>
         )
       })}
       <span className="wb-radial-ring" />
-      <span className="wb-radial-center"><b className="wb-ai">AI</b></span>
+      <button type="button" className="wb-radial-center" aria-label="收起 AI 悬浮球" onClick={() => callbacks.onCenterClick?.()}>
+        <b className="wb-ai">AI</b>
+      </button>
       {secItems && (
         <>
           <svg className="wb-radial-svg" viewBox="-250 -250 500 500" aria-hidden="true">
@@ -112,7 +127,13 @@ export default function BallRadial({ className = '', expanded = true, activeId =
             const Icon = iconMap[item.icon] ?? Ellipsis
             const { x, y } = polar(secAngles[i], band.btn)
             return (
-              <button key={item.id} type="button" className={`${secCls} ${item.active ? 'is-active' : ''} ${item.danger ? 'is-danger' : ''}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
+              <button
+                key={item.id}
+                type="button"
+                className={`${secCls} ${item.active ? 'is-active' : ''} ${item.danger ? 'is-danger' : ''}`}
+                style={{ transform: `translate(${x}px, ${y}px)` }}
+                onClick={() => callbacks.onSecondarySelect?.(activeId, item.id)}
+              >
                 <Icon aria-hidden="true" style={item.tone && !item.active ? { color: item.tone } : undefined} />
                 <span>{item.label}</span>
               </button>

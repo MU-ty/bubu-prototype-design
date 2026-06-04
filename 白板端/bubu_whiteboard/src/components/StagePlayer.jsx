@@ -7,7 +7,7 @@ const toolIconMap = { MousePointer2, Shapes, Type, Eraser, Ellipsis }
 // 主授课页底图：所有边栏态/球态共用。children 作为叠加层（边栏/球/弹窗）。
 // chrome=false 用于悬浮球展开态（A01-A07）：隐藏底部工具栏与常驻小球，画布更干净。
 // blank=true 用于 W01 专注态：不渲染底层课件，避免课堂互动看板露出旧白板内容。
-export default function StagePlayer({ children, ballCollapsed = false, chrome = true, blank = false, thoughtShift = false }) {
+export default function StagePlayer({ children, ballCollapsed = false, chrome = true, blank = false, thoughtShift = false, showBall = true, ballSlot = null }) {
   const { subjectTag, breadcrumb, clock, page, total } = courseContext
   const s = slideContent
 
@@ -94,7 +94,7 @@ export default function StagePlayer({ children, ballCollapsed = false, chrome = 
         </div>
       )}
 
-      {chrome && <FloatingBall collapsed={ballCollapsed} />}
+      {chrome && showBall && (ballSlot ?? <FloatingBall collapsed={ballCollapsed} />)}
       {children}
     </div>
   )

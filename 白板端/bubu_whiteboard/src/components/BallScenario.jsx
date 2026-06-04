@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowDown,
@@ -71,6 +72,379 @@ const scenarioCopy = {
   },
 }
 
+const captureTargetIds = ['delete', 'save', 'send']
+const captureResetTransform = 'translateX(-50%) translate3d(0px, 0px, 0px)'
+const captureDragTransition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease'
+const captureHitPadding = 24
+
+function expandRect(rect, padding = 0) {
+  if (!rect) return null
+  return {
+    left: rect.left - padding,
+    top: rect.top - padding,
+    right: rect.right + padding,
+    bottom: rect.bottom + padding,
+    width: rect.width + padding * 2,
+    height: rect.height + padding * 2,
+  }
+}
+
+function offsetRect(rect, offset) {
+  return {
+    left: rect.left + offset.x,
+    right: rect.right + offset.x,
+    top: rect.top + offset.y,
+    bottom: rect.bottom + offset.y,
+    width: rect.width,
+    height: rect.height,
+  }
+}
+
+function intersectionArea(a, b) {
+  const width = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+  const height = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+  return width * height
+}
+
+function clampOffset(offset, originRect, stageRect) {
+  if (!originRect || !stageRect) return offset
+  const minX = stageRect.left - originRect.left
+  const maxX = stageRect.right - originRect.right
+  const minY = stageRect.top - originRect.top
+  const maxY = stageRect.bottom - originRect.bottom
+  return {
+    x: Math.max(minX, Math.min(maxX, offset.x)),
+    y: Math.max(minY, Math.min(maxY, offset.y)),
+  }
+}
+
+function resolveCaptureTarget(cardRect, targetRects) {
+  const cardCenterX = (cardRect.left + cardRect.right) / 2
+  const cardCenterY = (cardRect.top + cardRect.bottom) / 2
+  let bestTarget = 'none'
+  let bestScore = 0
+  let nearestTarget = 'none'
+  let nearestDistance = Number.POSITIVE_INFINITY
+
+  for (const targetId of captureTargetIds) {
+    const targetRect = targetRects[targetId]
+    const expandedTarget = expandRect(targetRect, captureHitPadding)
+    if (!expandedTarget) continue
+    const overlap = intersectionArea(cardRect, expandedTarget)
+    const containsCenter = cardCenterX >= expandedTarget.left
+      && cardCenterX <= expandedTarget.right
+      && cardCenterY >= expandedTarget.top
+      && cardCenterY <= expandedTarget.bottom
+    const score = containsCenter ? overlap + 1 : overlap
+    if (score > bestScore) {
+      bestScore = score
+      bestTarget = targetId
+    }
+
+    const targetCenterX = (targetRect.left + targetRect.right) / 2
+    const targetCenterY = (targetRect.top + targetRect.bottom) / 2
+    const distance = Math.hypot(cardCenterX - targetCenterX, cardCenterY - targetCenterY)
+    if (distance < nearestDistance) {
+      nearestDistance = distance
+      nearestTarget = targetId
+    }
+  }
+
+  if (bestScore > 0) return bestTarget
+  if (nearestTarget === 'none') return 'none'
+  const nearestRect = targetRects[nearestTarget]
+  const nearestThreshold = Math.max((nearestRect?.width ?? 0) * 0.9, (nearestRect?.height ?? 0) * 0.9, 92)
+  return nearestDistance <= nearestThreshold ? nearestTarget : 'none'
+}
+
+function getSnapOffset(originRect, targetRect, fallbackOffset) {
+  if (!originRect || !targetRect) return fallbackOffset
+  const originCenterX = (originRect.left + originRect.right) / 2
+  const originCenterY = (originRect.top + originRect.bottom) / 2
+  const targetCenterX = (targetRect.left + targetRect.right) / 2
+  const targetCenterY = (targetRect.top + targetRect.bottom) / 2
+  return {
+    x: Math.round(targetCenterX - originCenterX),
+    y: Math.round(targetCenterY - originCenterY),
+  }
+}
+
+function getCapturePrompt(targetId) {
+  if (targetId === 'delete') return '松手删除截图，不发送给学生'
+  if (targetId === 'save') return '松手保存到当前白板对象层'
+  if (targetId === 'send') return '松手发送给在线学生，可继续重试失败回执'
+  return '拖拽中 · 正在判断目标区'
+}
+
+function getCaptureCommitText(targetId) {
+  if (targetId === 'delete') return '已命中删除区，正在删除截图'
+  if (targetId === 'save') return '已命中保存区，正在保存截图'
+  if (targetId === 'send') return '已命中发送区，正在触发现有发送动作'
+  return '截图未命中目标区，已回弹到画布中'
+}
+
+function toCaptureTransform(offset) {
+  return `translateX(-50%) translate3d(${Math.round(offset.x)}px, ${Math.round(offset.y)}px, 0px)`
+}
+
+function CaptureScenarioPanel({
+  capture = {},
+  dragState = {},
+  captureStatus = 'idle',
+  feedbackBanner = null,
+  callbacks = {},
+}) {
+  const stageRef = useRef(null)
+  const cardRef = useRef(null)
+  const targetRefs = useRef({})
+  const dragSessionRef = useRef(null)
+  const resetTimerRef = useRef(null)
+  const [cardOffset, setCardOffset] = useState({ x: 0, y: 0 })
+  const [localPhase, setLocalPhase] = useState('idle')
+  const [localTarget, setLocalTarget] = useState('none')
+  const [lastLog, setLastLog] = useState('idle')
+  const [isDragging, setIsDragging] = useState(false)
+
+  const clearResetTimer = useCallback(() => {
+    if (resetTimerRef.current && typeof window !== 'undefined') {
+      window.clearTimeout(resetTimerRef.current)
+      resetTimerRef.current = null
+    }
+  }, [])
+
+  const resetDragVisual = useCallback((delayMs = 0) => {
+    clearResetTimer()
+    if (typeof window === 'undefined') {
+      setCardOffset({ x: 0, y: 0 })
+      setLocalPhase('idle')
+      setLocalTarget('none')
+      return
+    }
+    resetTimerRef.current = window.setTimeout(() => {
+      setCardOffset({ x: 0, y: 0 })
+      setLocalPhase('idle')
+      setLocalTarget('none')
+      resetTimerRef.current = null
+    }, delayMs)
+  }, [clearResetTimer])
+
+  useEffect(() => () => clearResetTimer(), [clearResetTimer])
+
+  useEffect(() => {
+    if (isDragging) return
+    setCardOffset({ x: 0, y: 0 })
+    setLocalPhase('idle')
+    setLocalTarget('none')
+  }, [capture.title, capture.sourceLabel, isDragging])
+
+  const resolveTarget = useCallback((offset) => {
+    const session = dragSessionRef.current
+    const originRect = session?.originRect ?? cardRef.current?.getBoundingClientRect?.()
+    if (!originRect) return 'none'
+    const targetRects = Object.fromEntries(captureTargetIds.map((targetId) => [
+      targetId,
+      targetRefs.current[targetId]?.getBoundingClientRect?.() ?? null,
+    ]))
+    const geometryTarget = resolveCaptureTarget(offsetRect(originRect, offset), targetRects)
+    if (geometryTarget !== 'none') return geometryTarget
+    if (offset.x > 118 && Math.abs(offset.x) > Math.abs(offset.y) * 0.7) return 'save'
+    if (offset.x < -118 && Math.abs(offset.x) > Math.abs(offset.y) * 0.7) return 'delete'
+    if (offset.y > 118 && Math.abs(offset.y) > Math.abs(offset.x) * 0.55) return 'send'
+    return 'none'
+  }, [])
+
+  const notifyHoverTarget = useCallback((targetId) => {
+    setLocalTarget(targetId)
+    callbacks.onCaptureDragMove?.(targetId)
+    setLastLog(targetId === 'none' ? 'drag:move:none' : `drag:hover:${targetId}`)
+  }, [callbacks])
+
+  const finalizeDrag = useCallback((pointerId, explicitTargetId) => {
+    const session = dragSessionRef.current
+    if (!session || (pointerId !== undefined && session.pointerId !== pointerId)) return
+    dragSessionRef.current = null
+    setIsDragging(false)
+
+    const dropTarget = explicitTargetId && explicitTargetId !== 'none'
+      ? explicitTargetId
+      : resolveTarget(session.currentOffset)
+
+    if (dropTarget !== 'none') {
+      const targetRect = targetRefs.current[dropTarget]?.getBoundingClientRect?.()
+      setCardOffset(getSnapOffset(session.originRect, targetRect, session.currentOffset))
+      setLocalTarget(dropTarget)
+      setLocalPhase('committed')
+      setLastLog(`drag:commit:${dropTarget}`)
+      callbacks.onCaptureDragEnd?.(dropTarget)
+      resetDragVisual(180)
+      return
+    }
+
+    setCardOffset({ x: 0, y: 0 })
+    setLocalTarget('none')
+    setLocalPhase('rebounding')
+    setLastLog('drag:rebound')
+    callbacks.onCaptureDragMove?.('none')
+    callbacks.onCaptureDragEnd?.()
+    resetDragVisual(220)
+  }, [callbacks, resetDragVisual, resolveTarget])
+
+  const handlePointerDown = useCallback((event) => {
+    if (!event.isPrimary) return
+    const cardRect = cardRef.current?.getBoundingClientRect?.()
+    const stageRect = stageRef.current?.getBoundingClientRect?.()
+    if (!cardRect || !stageRect) return
+
+    clearResetTimer()
+    event.preventDefault()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    dragSessionRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originRect: cardRect,
+      stageRect,
+      currentOffset: { x: 0, y: 0 },
+    }
+    setIsDragging(true)
+    setCardOffset({ x: 0, y: 0 })
+    setLocalPhase('dragging')
+    setLocalTarget('none')
+    setLastLog('drag:start')
+    callbacks.onCaptureDragStart?.()
+    callbacks.onCaptureDragMove?.('none')
+  }, [callbacks, clearResetTimer])
+
+  const handlePointerMove = useCallback((event) => {
+    const session = dragSessionRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+    event.preventDefault()
+    const rawOffset = {
+      x: event.clientX - session.startX,
+      y: event.clientY - session.startY,
+    }
+    const nextOffset = clampOffset(rawOffset, session.originRect, session.stageRect)
+    session.currentOffset = nextOffset
+    const targetId = resolveTarget(nextOffset)
+    setCardOffset(nextOffset)
+    setLocalPhase(targetId === 'none' ? 'dragging' : 'targetHover')
+    notifyHoverTarget(targetId)
+  }, [notifyHoverTarget, resolveTarget])
+
+  const handlePointerUp = useCallback((event) => {
+    if (dragSessionRef.current?.pointerId !== event.pointerId) return
+    event.preventDefault()
+    event.currentTarget.releasePointerCapture?.(event.pointerId)
+    finalizeDrag(event.pointerId)
+  }, [finalizeDrag])
+
+  const handlePointerCancel = useCallback((event) => {
+    if (dragSessionRef.current?.pointerId !== event.pointerId) return
+    event.preventDefault()
+    event.currentTarget.releasePointerCapture?.(event.pointerId)
+    finalizeDrag(event.pointerId, 'none')
+  }, [finalizeDrag])
+
+  const activeTarget = isDragging || localPhase === 'committed'
+    ? localTarget
+    : dragState.hoverTarget ?? 'none'
+  const effectivePhase = isDragging
+    ? localPhase
+    : localPhase !== 'idle'
+      ? localPhase
+      : dragState.phase ?? 'idle'
+  const cardTransform = isDragging || localPhase !== 'idle'
+    ? toCaptureTransform(cardOffset)
+    : captureResetTransform
+  const statusText = useMemo(() => {
+    if (isDragging || effectivePhase === 'targetHover') return getCapturePrompt(activeTarget)
+    if (effectivePhase === 'committed') return getCaptureCommitText(activeTarget)
+    if (effectivePhase === 'rebounding') return '截图未命中目标区，已回弹到画布中'
+    if (feedbackBanner?.message) return feedbackBanner.message
+    return capture.statusText ?? '拖拽中 · 靠近目标自动吸附'
+  }, [activeTarget, capture.statusText, effectivePhase, feedbackBanner?.message, isDragging])
+  const showRetryButton = captureStatus === 'sent'
+    && Boolean(callbacks.onRetryCapture)
+    && /失败/.test(capture.sendStatus ?? '')
+  const sendStatusText = feedbackBanner?.message?.includes('发送')
+    ? feedbackBanner.message
+    : capture.sendStatus ?? '38 人已收到 · 4 人失败 · 可重试'
+
+  return (
+    <div
+      ref={stageRef}
+      className="wb-capture-stage"
+      data-active-target={activeTarget}
+      data-capture-last-log={lastLog}
+      data-drag-phase={effectivePhase}
+    >
+      <svg className="wb-capture-connectors" viewBox="0 0 1300 760" aria-hidden="true">
+        <path d="M630 345 C470 330 345 310 225 300" />
+        <path d="M700 345 C860 320 980 300 1100 288" />
+        <path d="M665 410 C665 520 668 604 672 682" />
+      </svg>
+      <div
+        ref={(node) => { targetRefs.current.delete = node }}
+        className={`wb-capture-target wb-capture-target--delete ${activeTarget === 'delete' ? 'is-hot' : ''}`}
+      ><ArrowLeft /> <span>拖至删除区</span><em>命中即删除</em></div>
+      <div
+        ref={(node) => { targetRefs.current.save = node }}
+        className={`wb-capture-target wb-capture-target--save ${activeTarget === 'save' ? 'is-hot' : ''}`}
+      ><ArrowRight /> <span>拖至保存区</span><em>命中即保存</em></div>
+      <div
+        ref={(node) => { targetRefs.current.send = node }}
+        className={`wb-capture-target wb-capture-target--send ${activeTarget === 'send' ? 'is-hot' : ''}`}
+      ><ArrowDown /> <span>拖至发送区</span><em>命中即发送</em></div>
+      <div
+        ref={cardRef}
+        className="wb-shot-card"
+        data-dragging={String(isDragging)}
+        style={{
+          cursor: isDragging ? 'grabbing' : 'grab',
+          touchAction: 'none',
+          transform: cardTransform,
+          transition: isDragging ? 'none' : captureDragTransition,
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+      >
+        <header><Scissors /> 来源：{capture.sourceLabel ?? '课件 · 09:54'}</header>
+        <div className="wb-shot-mini">
+          <strong>{capture.title ?? '2x + 3 > 7'}</strong>
+          <span />
+          <span />
+          <em>{capture.solution ?? 'x > 2'}</em>
+        </div>
+        <small>{statusText}</small>
+      </div>
+      <div className="wb-capture-legend">
+        <span><CheckCircle2 /> 命中即高亮</span>
+        <span><MousePointer2 /> 松手执行现有动作</span>
+        <span><RotateCcw /> 未命中回弹</span>
+      </div>
+      <div className="wb-send-status">
+        {/失败/.test(sendStatusText) ? <AlertTriangle /> : <CheckCircle2 />}
+        <span>{sendStatusText}</span>
+        {showRetryButton ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              setLastLog('retry:request')
+              callbacks.onRetryCapture?.()
+            }}
+          >
+            重试失败回执
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 // 右上角函数图 y = 2x + 1（A04/A06 锚点共用）
 function FuncGraph() {
   return (
@@ -96,7 +470,7 @@ function FuncGraph() {
   )
 }
 
-function ScenarioPanel({ mode }) {
+function ScenarioPanel({ mode, data = {}, transientState = {}, callbacks = {} }) {
   if (mode === 'eraser') {
     return (
       <>
@@ -122,34 +496,9 @@ function ScenarioPanel({ mode }) {
   }
 
   if (mode === 'capture') {
-    return (
-      <div className="wb-capture-stage">
-        <svg className="wb-capture-connectors" viewBox="0 0 1300 760" aria-hidden="true">
-          <path d="M630 345 C470 330 345 310 225 300" />
-          <path d="M700 345 C860 320 980 300 1100 288" />
-          <path d="M665 410 C665 520 668 604 672 682" />
-        </svg>
-        <div className="wb-capture-target wb-capture-target--delete"><ArrowLeft /> <span>拖至删除区</span><em>吸附高亮</em></div>
-        <div className="wb-capture-target wb-capture-target--save"><ArrowRight /> <span>拖至保存区</span><em>吸附高亮</em></div>
-        <div className="wb-capture-target wb-capture-target--send"><ArrowDown /> <span>拖至发送区</span><em>吸附高亮</em></div>
-        <div className="wb-shot-card">
-          <header><Scissors /> 来源：课件 · 09:54</header>
-          <div className="wb-shot-mini">
-            <strong>2x + 3 &gt; 7</strong>
-            <span />
-            <span />
-            <em>x &gt; 2</em>
-          </div>
-          <small>拖拽中 · 靠近目标自动吸附</small>
-        </div>
-        <div className="wb-capture-legend">
-          <span><CheckCircle2 /> 吸附高亮</span>
-          <span><MousePointer2 /> 松手前目标提示</span>
-          <span><RotateCcw /> 未命中回弹</span>
-        </div>
-        <div className="wb-send-status"><CheckCircle2 /> 38 人已收到 · 4 人失败 · 可重试</div>
-      </div>
-    )
+    const capture = data.capture ?? {}
+    const dragState = transientState.dragState ?? {}
+    return <CaptureScenarioPanel capture={capture} dragState={dragState} captureStatus={transientState.captureStatus} feedbackBanner={transientState.feedbackBanner} callbacks={callbacks} />
   }
 
   if (mode === 'subject') {
@@ -265,12 +614,30 @@ function ScenarioPanel({ mode }) {
   return null
 }
 
-export default function BallScenario({ mode = 'pen' }) {
+export default function BallScenario({
+  mode = 'pen',
+  data = {},
+  uiState = {},
+  transientState = {},
+  motionPreset,
+  callbacks = {},
+}) {
+  const radial = data.radial ?? {}
   return (
     <StagePlayer chrome={false} thoughtShift={mode === 'select'}>
-      <div className={`wb-ball-scenario wb-ball-scenario--${mode}`}>
-        <BallRadial className="wb-radial--scenario" activeId={mode === 'capture' ? 'capture' : mode} expanded />
-        <ScenarioPanel mode={mode} />
+      <div
+        className={`wb-ball-scenario wb-ball-scenario--${mode}`}
+        data-runtime-source={uiState.source}
+        data-motion-preset={motionPreset?.id}
+        data-capture-status={transientState.captureStatus}
+      >
+        <BallRadial
+          className="wb-radial--scenario"
+          activeId={radial.activeId ?? (mode === 'capture' ? 'capture' : mode)}
+          expanded={radial.expanded ?? true}
+          callbacks={callbacks}
+        />
+        <ScenarioPanel mode={mode} data={data} transientState={transientState} callbacks={callbacks} />
       </div>
     </StagePlayer>
   )
