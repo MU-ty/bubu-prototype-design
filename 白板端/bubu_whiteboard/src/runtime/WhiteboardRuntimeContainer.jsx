@@ -16,6 +16,7 @@ import SideStrip from '../components/SideStrip.jsx'
 import WhiteboardView from '../components/WhiteboardView.jsx'
 import SubjectToolWindow from '../components/SubjectToolWindow.jsx'
 import RuntimeInkLayer from './RuntimeInkLayer.jsx'
+import RuntimeSelectionLayer from './RuntimeSelectionLayer.jsx'
 import { subjectToolSets } from '../data/whiteboardModel.js'
 import { useWhiteboardRuntime } from '../hooks/useWhiteboardRuntime.js'
 import {
@@ -233,7 +234,9 @@ function RuntimeFloatingBallOverlay({ runtime }) {
   const activeTool = runtime.state.activeTool ?? 'pen'
   const ringOpen = Boolean(runtime.state.ballOpen || runtime.state.toolPanelOpen)
   // 就地墨迹：选中笔/板擦且环已收起 → 在当前界面真实书写/擦除（不跳静态屏）
-  const inkTool = !ringOpen && (activeTool === 'pen' || activeTool === 'eraser') ? activeTool : 'none'
+  const inkTool = !ringOpen && runtime.state.inkEngaged && (activeTool === 'pen' || activeTool === 'eraser') ? activeTool : 'none'
+  // 就地选区：选中「选择」且环已收起 + 已选模式 → 在当前画面框选
+  const selectLayerMode = !ringOpen && activeTool === 'select' ? (runtime.state.selectMode ?? 'rect') : 'none'
   const stageRef = useRef(null)
   const pointerRef = useRef(null)
   const bootstrappedRef = useRef(false)
@@ -344,6 +347,11 @@ function RuntimeFloatingBallOverlay({ runtime }) {
         penType={runtime.state.inkStyle?.penType}
         eraserMode={runtime.state.inkStyle?.eraserMode}
         clearSignal={runtime.state.inkClearSignal}
+      />
+      <RuntimeSelectionLayer
+        mode={selectLayerMode}
+        onAction={(label) => runtime.actions.dispatch({ type: 'SELECTION_MENU_ACTION', label })}
+        onClear={() => runtime.actions.dispatch({ type: 'CLEAR_SELECTION' })}
       />
       {runtime.state.subjectToolWindow?.open && (
         <SubjectToolWindow

@@ -297,6 +297,8 @@ function serializeRuntimeState(state) {
     activeTool: state.activeTool,
     inkStyle: state.inkStyle,
     inkClearSignal: state.inkClearSignal,
+    inkEngaged: state.inkEngaged,
+    selectMode: state.selectMode,
     captureStatus: state.captureStatus,
     selectionActive: state.selectionActive,
     voiceOpen: state.voiceOpen,
@@ -599,6 +601,8 @@ const baseInitialState = {
   activeTool: 'pen',
   inkStyle: { color: '#2f6bff', width: 3, penType: 'hard', eraserMode: 'local' },
   inkClearSignal: 0,
+  inkEngaged: false,
+  selectMode: null,
   subjectToolWindow: { open: false, subjectId: null },
   floatingToolState: getFloatingToolState('pen'),
   ballOpen: false,
@@ -679,6 +683,10 @@ function withPageIndex(state, pageIndex) {
     ...state,
     pageIndex: nextIndex,
     classroomSession: syncSessionToPage(state.classroomSession, nextPage),
+    // 翻页即退出一切就地绘制/选择态，避免工具状态跨页滞留
+    inkEngaged: false,
+    selectMode: null,
+    selectionActive: false,
   }
 }
 
@@ -1068,6 +1076,8 @@ function reducer(state, event) {
         ...state,
         ballOpen: !state.ballOpen,
         toolPanelOpen: false,
+        // 点球开/收环即退出就地绘制态：绘制需再次显式选笔，避免默认/残留绘制态
+        inkEngaged: false,
         floatingBall,
         transientLayer: {
           ...state.transientLayer,
@@ -1707,7 +1717,21 @@ function reducer(state, event) {
       const baseInk = state.inkStyle ?? { color: '#2f6bff', width: 3, penType: 'hard', eraserMode: 'local' }
       const isPen = event.parentId === 'pen'
       const isEraser = event.parentId === 'eraser'
+      const isSelect = event.parentId === 'select'
       const wantClear = isEraser && event.itemId === 'clear'
+      // 选择子模式：收起环 → 进入就地选区层让用户框选
+      if (isSelect) {
+        return {
+          ...state,
+          ballOpen: false,
+          toolPanelOpen: false,
+          activeTool: 'select',
+          selectionActive: true,
+          selectMode: event.itemId,
+          activeSubtool: { parent: 'select', id: event.itemId },
+          toast: `选择模式：${event.label ?? event.itemId}，请在画面上框选`,
+        }
+      }
       return {
         ...state,
         ballOpen: true,
@@ -1729,6 +1753,18 @@ function reducer(state, event) {
     }
     case 'CLOSE_SUBJECT_TOOL':
       return { ...state, subjectToolWindow: { open: false, subjectId: null } }
+    case 'SELECTION_MENU_ACTION':
+      return { ...state, toast: `选区操作：${event.label}（演示占位）` }
+    case 'CLEAR_SELECTION':
+      // 退出选择态：清空选区模式并退回默认笔态，避免选区层残留为持续可框选状态
+      return {
+        ...state,
+        selectMode: null,
+        selectionActive: false,
+        activeTool: 'pen',
+        inkEngaged: false,
+        floatingToolState: getFloatingToolState('pen'),
+      }
     case 'SELECT_TOOL':
       const nextCaptureTask = event.tool === 'capture'
         ? {
@@ -1751,6 +1787,8 @@ function reducer(state, event) {
         floatingToolState: getFloatingToolState(event.tool),
         ballOpen: ringStaysOpen,
         toolPanelOpen: ringStaysOpen,
+        // 仅显式选「笔/板擦」才进入就地绘制态；其它工具一律不绘制
+        inkEngaged: event.tool === 'pen' || event.tool === 'eraser',
         floatingBall: nextFloatingBall,
         transientLayer: {
           ...state.transientLayer,

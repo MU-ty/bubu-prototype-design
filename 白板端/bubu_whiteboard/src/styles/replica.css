@@ -64,7 +64,7 @@ body.wb-replica-body {
 }
 .wb-runtime-container { position: absolute; inset: 0; }
 /* 就地墨迹层：笔/板擦激活时在当前教学背景上真实书写；非激活不拦截指针 */
-.wb-runtime-ink { position: absolute; inset: 0; z-index: 91; pointer-events: none; touch-action: none; }
+.wb-runtime-ink { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 91; pointer-events: none; touch-action: none; }
 .wb-runtime-ink.is-active { pointer-events: auto; cursor: crosshair; }
 .wb-runtime-ink.is-eraser.is-active { cursor: cell; }
 /* 课件只读播放态下，隐藏空白白板(黑板)层，避免白板与课件混成一屏 */
@@ -86,6 +86,19 @@ body.wb-replica-body {
 .wb-runtime-floating-stage .wb-tool-win { pointer-events: auto; z-index: 96; }
 .wb-tool-grid button { transition: background .15s ease; }
 .wb-tool-grid button:hover { background: #34406a; }
+/* 就地选区层：选择二环选模式后框选（矩形/自由/智能补齐） */
+.wb-runtime-select { position: absolute; inset: 0; z-index: 93; pointer-events: none; touch-action: none; }
+.wb-runtime-select.is-active { pointer-events: auto; cursor: crosshair; }
+.wb-runtime-select-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.wb-rt-selbox { fill: rgba(47,107,255,.08); stroke: #2f6bff; stroke-width: 1.6; stroke-dasharray: 6 4; }
+.wb-rt-lasso { stroke: #2f6bff; stroke-width: 1.6; stroke-dasharray: 6 4; }
+.wb-rt-handle { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; background: #fff; border: 1.5px solid #2f6bff; border-radius: 2px; pointer-events: none; }
+.wb-rt-smarttag { position: absolute; display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 8px; background: #2f6bff; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.wb-rt-selmenu { position: absolute; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 360px; padding: 8px 10px; border-radius: 12px; background: #1f2740; box-shadow: 0 14px 32px rgba(20,28,52,.35); pointer-events: auto; }
+.wb-rt-selmenu button { background: #2b3454; border: none; border-radius: 8px; padding: 6px 10px; color: #e7ecfa; font-size: 12px; cursor: pointer; }
+.wb-rt-selmenu button:hover { background: #34406a; }
+.wb-rt-selclose { display: inline-flex; align-items: center; padding: 6px !important; }
+.wb-rt-selclose svg { width: 14px; height: 14px; }
 .wb-runtime-floating-stage .wb-runtime-floating-ball {
   right: auto;
   top: auto;
