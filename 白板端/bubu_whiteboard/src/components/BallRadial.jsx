@@ -121,7 +121,16 @@ export default function BallRadial({
         )
       })}
       <span className="wb-radial-ring" />
-      <button type="button" className="wb-radial-center" aria-label="收起 AI 悬浮球" onClick={() => callbacks.onCenterClick?.()}>
+      <button
+        type="button"
+        className="wb-radial-center"
+        aria-label="拖动 / 收起 AI 悬浮球"
+        onPointerDown={callbacks.onCenterPointerDown}
+        onPointerMove={callbacks.onCenterPointerMove}
+        onPointerUp={callbacks.onCenterPointerUp}
+        onPointerCancel={callbacks.onCenterPointerCancel}
+        onClick={() => callbacks.onCenterClick?.()}
+      >
         <b className="wb-ai">AI</b>
       </button>
       {secItems && (

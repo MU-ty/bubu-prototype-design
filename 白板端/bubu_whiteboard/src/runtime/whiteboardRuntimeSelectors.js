@@ -588,6 +588,9 @@ export function selectFloatingBallProps(runtime) {
       onDragStart: (payload) => actions.dispatch({ type: 'BALL_DRAG_START', ...payload }),
       onDragMove: (payload) => actions.dispatch({ type: 'BALL_DRAG_MOVE', ...payload }),
       onDragEnd: (payload) => actions.dispatch({ type: 'BALL_DRAG_END', ...payload }),
+      // 展开态按住中心 AI 拖动（保持环展开，不吸边、不收环）
+      onRingDragMove: (payload) => actions.dispatch({ type: 'BALL_RING_DRAG_MOVE', ...payload }),
+      onRingDragEnd: (payload) => actions.dispatch({ type: 'BALL_RING_DRAG_END', ...payload }),
       onToolSelect: (tool) => actions.dispatch({ type: 'SELECT_TOOL', tool, label: tool }),
       onCenterClick: () => actions.dispatch({ type: 'CLOSE_FLOATING_TOOL' }),
     },

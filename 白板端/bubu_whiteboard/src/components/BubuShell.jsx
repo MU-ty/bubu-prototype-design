@@ -1,31 +1,8 @@
-import {
-  Home,
-  Cloud,
-  BookOpen,
-  MonitorSmartphone,
-  Boxes,
-  PenSquare,
-  Columns2,
-  MoreHorizontal,
-  Power,
-  ChevronRight,
-  Pencil,
-} from 'lucide-react'
+import { Pencil } from 'lucide-react'
 
-// bubu 白板端课堂互动外壳：左侧深色导航 + 童趣装饰（顶部彩带/铅笔、底部波浪、书本花朵）。
-// W01A/B/C 共用，children 渲染主看板内容。
-const navItems = [
-  { id: 'home', label: '主页', icon: Home, active: true },
-  { id: 'cloud', label: '云空间', icon: Cloud },
-  { id: 'book', label: '电子课本', icon: BookOpen },
-  { id: 'cast', label: '投屏', icon: MonitorSmartphone },
-  { id: 'teacher', label: '张老师', avatar: true },
-  { id: 'widget', label: '组件', icon: Boxes },
-  { id: 'board', label: '白板', icon: PenSquare },
-  { id: 'split', label: '分屏', icon: Columns2 },
-  { id: 'more', label: '更多', icon: MoreHorizontal },
-]
-
+// bubu 白板端课堂互动外壳：童趣装饰背景（顶部彩带/铅笔、底部波浪、书本花朵）。
+// 不再自带静态侧栏/球——边栏与悬浮球统一由运行态真实组件（RuntimeSideStrip / RuntimeFloatingBallOverlay）覆盖，
+// 避免与我们真实的边栏/悬浮球重复出现「死边栏 / 死球」。children 渲染主看板内容。
 export default function BubuShell({ children, className = '' }) {
   return (
     <div className={`bubu-shell ${className}`}>
@@ -48,29 +25,6 @@ export default function BubuShell({ children, className = '' }) {
         <span className="bubu-flower bubu-flower--1" />
         <span className="bubu-flower bubu-flower--2" />
       </div>
-
-      {/* 左侧深色导航 */}
-      <aside className="bubu-side">
-        <nav className="bubu-side-nav">
-          {navItems.map((item) => (
-            <button key={item.id} type="button" className={`bubu-nav-item ${item.active ? 'is-active' : ''}`}>
-              {item.avatar ? (
-                <span className="bubu-nav-avatar">张</span>
-              ) : (
-                <item.icon aria-hidden="true" />
-              )}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-        <button type="button" className="bubu-nav-item bubu-nav-end">
-          <Power aria-hidden="true" />
-          <span>下课</span>
-        </button>
-        <button type="button" className="bubu-side-collapse" aria-label="展开侧栏">
-          <ChevronRight aria-hidden="true" />
-        </button>
-      </aside>
 
       <main className="bubu-main">{children}</main>
     </div>

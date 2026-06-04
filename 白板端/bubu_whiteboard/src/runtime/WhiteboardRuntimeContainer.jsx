@@ -19,6 +19,7 @@ import RuntimeInkLayer from './RuntimeInkLayer.jsx'
 import RuntimeSelectionLayer from './RuntimeSelectionLayer.jsx'
 import RuntimeCaptureLayer from './RuntimeCaptureLayer.jsx'
 import { subjectToolSets } from '../data/whiteboardModel.js'
+import { setCoursewarePage } from '../lib/coursewareDemo.js'
 import { useWhiteboardRuntime } from '../hooks/useWhiteboardRuntime.js'
 import {
   selectBallScenarioProps,
@@ -110,7 +111,8 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
   const dragStartedRef = useRef(false)
   const clickGuardRef = useRef(false)
   const strip = runtime.state.stripState ?? {}
-  const resolvedActiveId = activeId ?? strip.activePanel ?? 'home'
+  // 课件播放页(图三)无弹层时 activeId=null → 侧栏不高亮任何项（不再误高亮「黑板」）
+  const resolvedActiveId = activeId ?? strip.activePanel ?? null
   const left = strip.collapsed && strip.edge !== 'right' ? 0 : (strip.x ?? 16)
   const top = strip.y ?? 86
   const stripClass = [
@@ -128,7 +130,7 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
       'data-runtime-source': 'useWhiteboardRuntime',
       'data-strip-edge': strip.edge ?? 'left',
       'data-strip-collapsed': String(Boolean(strip.collapsed)),
-      'data-active-panel': resolvedActiveId,
+      'data-active-panel': resolvedActiveId ?? 'none',
       'data-strip-lifecycle': strip.lifecycle ?? 'ready',
     },
     callbacks: {
@@ -230,7 +232,7 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
   return <SideStrip {...stripProps} />
 }
 
-function RuntimeFloatingBallOverlay({ runtime }) {
+function RuntimeFloatingBallOverlay({ runtime, sceneContext = {} }) {
   const props = selectFloatingBallProps(runtime)
   const activeTool = runtime.state.activeTool ?? null
   const ringOpen = Boolean(runtime.state.ballOpen || runtime.state.toolPanelOpen)
@@ -245,6 +247,9 @@ function RuntimeFloatingBallOverlay({ runtime }) {
   const bootstrappedRef = useRef(false)
   const offsetRef = useRef({ x: 0, y: 0 })
   const movedRef = useRef(false)
+  const centerPointerRef = useRef(null)
+  const centerStartRef = useRef({ x: 0, y: 0 })
+  const centerMovedRef = useRef(false)
   const { data, uiState, transientState, callbacks, motionPreset } = props
   const left = data.position.x
   const top = data.position.y
@@ -314,12 +319,57 @@ function RuntimeFloatingBallOverlay({ runtime }) {
     callbacks.onToggleBall?.({ width: bounds.width, height: bounds.height })
   }
   const handleCenterClick = () => {
+    // 拖动结束的那次 click 不触发收环（位移阈值区分拖/点）
+    if (centerMovedRef.current) {
+      centerMovedRef.current = false
+      return
+    }
     if (runtime.state.toolPanelOpen) {
       callbacks.onCenterClick?.()
       return
     }
     const bounds = boundsFromElement(stageRef.current)
     callbacks.onToggleBall?.({ width: bounds.width, height: bounds.height })
+  }
+
+  // 展开态：按住中心 AI 拖动整个辐射环。位移超阈值才算拖动，否则视为点击收环。
+  const RING_DRAG_THRESHOLD = 6
+  const handleCenterPointerDown = (event) => {
+    if (event.button !== 0) return
+    const bounds = boundsFromElement(stageRef.current)
+    centerPointerRef.current = event.pointerId
+    centerMovedRef.current = false
+    centerStartRef.current = { x: event.clientX, y: event.clientY }
+    offsetRef.current = {
+      x: event.clientX - bounds.left - left,
+      y: event.clientY - bounds.top - top,
+    }
+    try { event.currentTarget.setPointerCapture?.(event.pointerId) } catch {}
+  }
+  const handleCenterPointerMove = (event) => {
+    if (centerPointerRef.current !== event.pointerId) return
+    const dx = event.clientX - centerStartRef.current.x
+    const dy = event.clientY - centerStartRef.current.y
+    if (!centerMovedRef.current && Math.hypot(dx, dy) < RING_DRAG_THRESHOLD) return
+    centerMovedRef.current = true
+    callbacks.onRingDragMove?.(pointerPayload(event))
+  }
+  const handleCenterPointerUp = (event) => {
+    if (centerPointerRef.current !== event.pointerId) return
+    centerPointerRef.current = null
+    try { event.currentTarget.releasePointerCapture?.(event.pointerId) } catch {}
+    if (centerMovedRef.current) {
+      callbacks.onRingDragEnd?.(pointerPayload(event))
+      // centerMovedRef 在随后的 click 守卫里复位
+    }
+  }
+  // 二环子项选择：语音助手 → 跳转 W01C 语音助手（边缘柔光态）；其余维持原 BALL_SUBTOOL_SELECT
+  const handleSecondarySelect = (parentId, itemId, label) => {
+    if (parentId === 'more' && itemId === 'voice') {
+      sceneContext.navigateToView?.('W01C', { returnViewId: sceneContext.viewId ?? 'C02' })
+      return
+    }
+    runtime.actions.dispatch({ type: 'BALL_SUBTOOL_SELECT', parentId, itemId, label })
   }
 
   useEffect(() => {
@@ -391,11 +441,14 @@ function RuntimeFloatingBallOverlay({ runtime }) {
             inkWidth={runtime.state.inkStyle?.width}
             callbacks={{
               onToolSelect: callbacks.onToolSelect,
-              onSecondarySelect: (parentId, itemId, label) =>
-                runtime.actions.dispatch({ type: 'BALL_SUBTOOL_SELECT', parentId, itemId, label }),
+              onSecondarySelect: handleSecondarySelect,
               onTertiarySelect: (kind, value) =>
                 runtime.actions.dispatch({ type: 'SET_INK_STYLE', ...(kind === 'color' ? { color: value } : { width: value }) }),
               onCenterClick: handleCenterClick,
+              onCenterPointerDown: handleCenterPointerDown,
+              onCenterPointerMove: handleCenterPointerMove,
+              onCenterPointerUp: handleCenterPointerUp,
+              onCenterPointerCancel: handleCenterPointerUp,
             }}
           />
         </div>
@@ -423,9 +476,13 @@ function RuntimeFloatingBallOverlay({ runtime }) {
 
 function FloatingBallRuntimeStage({ runtime, sceneContext = {} }) {
   return (
-    <StagePlayer ballCollapsed showBall={false}>
-      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId={runtime.state.stripState?.activePanel ?? 'board'} />
-      <RuntimeFloatingBallOverlay runtime={runtime} />
+    <StagePlayer
+      ballCollapsed
+      showBall={false}
+      onCoursewareNext={() => sceneContext.navigateToView?.('W01P', { returnViewId: 'C02' })}
+    >
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId={runtime.state.stripState?.activePanel ?? null} />
+      <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
     </StagePlayer>
   )
 }
@@ -442,8 +499,10 @@ function RuntimeW01Stage({ runtime, sceneContext = {}, mode = 'waiting' }) {
     onOpenVoice: () => sceneContext.navigateToView?.('W01C', { returnViewId: 'W01B' }),
     onBackToExplain: () => sceneContext.navigateToView?.('W01B', { returnViewId: 'W01B2' }),
     onReturnNextPage: () => {
+      // P1-B：讲评结束 → 回到课件第 14 页（C02 课件播放器），不再去 B06
       runtime.actions.returnNextPage?.()
-      sceneContext.navigateToView?.('B06', { returnViewId: 'W01B' })
+      setCoursewarePage(14)
+      sceneContext.navigateToView?.('C02', { returnViewId: 'W01B2' })
     },
     onConfirmVoice: () => {
       runtime.actions.voiceCommand?.('push_exercise')
@@ -459,7 +518,7 @@ function RuntimeW01Stage({ runtime, sceneContext = {}, mode = 'waiting' }) {
     <>
       <W01View {...props} mode={mode} callbacks={callbacks} />
       <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="classroom" />
-      <RuntimeFloatingBallOverlay runtime={runtime} />
+      <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
     </>
   )
 }
@@ -472,14 +531,14 @@ const sceneRenderers = {
     return (
       <>
         <HomeView {...props} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="home" />} />
-        <RuntimeFloatingBallOverlay runtime={runtime} />
+        <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
       </>
     )
   },
   'teacher.account': (runtime, sceneContext = {}) => {
     const props = selectTeacherAccountProps(runtime)
     return (
-      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />}>
         <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="teacher" />
         <RuntimePanelAnchor runtime={runtime} panelId="teacher">
           <TeacherAccountPopover
@@ -499,7 +558,7 @@ const sceneRenderers = {
   'cloud.space': (runtime, sceneContext = {}) => {
     const props = selectCloudSpaceProps(runtime)
     return (
-      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />}>
         <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="cloud" />
         <RuntimePanelAnchor runtime={runtime} panelId="cloud">
           <CloudSpacePopover
@@ -512,7 +571,8 @@ const sceneRenderers = {
               },
             }}
             onOpenCourseware={({ mode } = {}) => {
-              sceneContext.navigateToView?.('B06', { returnViewId: 'B02' })
+              // P1-A：云空间放映/打开课件 → 进入课件播放器(图三 C02)，不再去 B06 黑板
+              sceneContext.navigateToView?.('C02', { returnViewId: 'B02', present: mode === 'present' })
             }}
           />
         </RuntimePanelAnchor>
@@ -522,7 +582,7 @@ const sceneRenderers = {
   'textbook.reader': (runtime, sceneContext = {}) => {
     const props = selectTextbookProps(runtime)
     return (
-      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />}>
         <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="textbook" />
         <RuntimePanelAnchor runtime={runtime} panelId="textbook">
           <TextbookPopover
@@ -542,7 +602,7 @@ const sceneRenderers = {
   'class.control': (runtime, sceneContext = {}) => {
     const props = selectClassControlProps(runtime)
     return (
-      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />}>
         <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="classroom" />
         <RuntimePanelAnchor runtime={runtime} panelId="classroom">
           <ClassControlPopover
@@ -560,7 +620,7 @@ const sceneRenderers = {
     )
   },
   'component.library': (runtime, sceneContext = {}) => (
-    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />}>
       <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="component" />
       <RuntimePanelAnchor runtime={runtime} panelId="component">
         <ComponentsPopover
@@ -579,18 +639,18 @@ const sceneRenderers = {
     return (
       <>
         <WhiteboardView {...props} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="board" />} />
-        <RuntimeFloatingBallOverlay runtime={runtime} />
+        <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
       </>
     )
   },
   'split.layout': (runtime, sceneContext = {}) => (
     <>
       <SplitView uiState={{ source: 'runtime', publicDisplay: true }} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="split" />} />
-      <RuntimeFloatingBallOverlay runtime={runtime} />
+      <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
     </>
   ),
   'dismiss.flow': (runtime, sceneContext = {}) => (
-    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />}>
       <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="dismiss" />
       <RuntimePanelAnchor runtime={runtime} panelId="dismiss">
         <DismissDialog
@@ -598,6 +658,11 @@ const sceneRenderers = {
             onClose: () => {
               runtime.actions.closeStripPanel('dismiss')
               sceneContext.navigateToView?.('C02', { returnViewId: 'C02' })
+            },
+            // 确认下课收尾动画结束 → 自动跳主页 B01
+            onConfirm: () => {
+              runtime.actions.closeStripPanel('dismiss')
+              sceneContext.navigateToView?.('B01', { returnViewId: 'C02' })
             },
           }}
         />
@@ -608,6 +673,20 @@ const sceneRenderers = {
     const props = selectBallScenarioProps(runtime, 'capture')
     return <BallScenario {...props} />
   },
+  'practice.page': (runtime, sceneContext = {}) => (
+    // 只用我们真实的边栏 + 真实悬浮球（BubuShell 已无静态侧栏，W01View 已无装饰球）
+    <>
+      <W01View
+        mode="practice"
+        callbacks={{
+          // 推送 → 进入随堂练回收看板 W01A（该场景进场会自动 PUSH_PRACTICE）
+          onPushPractice: () => sceneContext.navigateToView?.('W01A', { returnViewId: 'W01P' }),
+        }}
+      />
+      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="classroom" />
+      <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
+    </>
+  ),
   'practice.recycle': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="waiting" />,
   'practice.explain': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="explain" />,
   'practice.caseSelect': (runtime, sceneContext = {}) => <RuntimeW01Stage runtime={runtime} sceneContext={sceneContext} mode="case" />,

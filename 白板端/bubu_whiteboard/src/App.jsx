@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import StagePlayer from './components/StagePlayer.jsx'
 import SideStrip from './components/SideStrip.jsx'
+import FloatingBall from './components/FloatingBall.jsx'
 import HomeView from './components/HomeView.jsx'
 import CloudSpacePopover from './components/CloudSpacePopover.jsx'
 import ClassControlPopover from './components/ClassControlPopover.jsx'
@@ -177,32 +178,39 @@ const VIEWS = [
     render: () => <BallScenario mode="undo" />,
   },
   {
+    id: 'W01P',
+    label: 'W01P 随堂练',
+    stage: 'D · 互动/语音',
+    runtimeSceneId: 'practice.page',
+    render: () => (<><W01View mode="practice" /><SideStrip docked activeId="classroom" /><FloatingBall /></>),
+  },
+  {
     id: 'W01A',
     label: 'W01A 回收',
     stage: 'D · 互动/语音',
     runtimeSceneId: 'practice.recycle',
-    render: () => <W01View mode="waiting" />,
+    render: () => (<><W01View mode="waiting" /><SideStrip docked activeId="classroom" /><FloatingBall /></>),
   },
   {
     id: 'W01B',
     label: 'W01B 讲解',
     stage: 'D · 互动/语音',
     runtimeSceneId: 'practice.explain',
-    render: () => <W01View mode="explain" />,
+    render: () => (<><W01View mode="explain" /><SideStrip docked activeId="classroom" /><FloatingBall /></>),
   },
   {
     id: 'W01B2',
     label: 'W01B2 案例选取',
     stage: 'D · 互动/语音',
     runtimeSceneId: 'practice.caseSelect',
-    render: () => <W01View mode="case" />,
+    render: () => (<><W01View mode="case" /><SideStrip docked activeId="classroom" /><FloatingBall /></>),
   },
   {
     id: 'W01C',
     label: 'W01C 语音',
     stage: 'D · 互动/语音',
     runtimeSceneId: 'practice.voice',
-    render: () => <W01View mode="voice" />,
+    render: () => (<><W01View mode="voice" /><SideStrip docked activeId="classroom" /><FloatingBall /></>),
   },
 ]
 

@@ -27,9 +27,10 @@ import {
   CornerUpLeft,
   Cloud,
   Lightbulb,
+  Rocket,
+  Pencil,
 } from 'lucide-react'
 import BubuShell from './BubuShell.jsx'
-import BallRadial from './BallRadial.jsx'
 import StagePlayer from './StagePlayer.jsx'
 
 // 奖牌名次（1/2/3 金银铜带绶带；4+ 蓝色纯数字）。W01A / W01B 共用。
@@ -258,7 +259,6 @@ function ExplainBoard({ callbacks = {}, uiState = {} }) {
         <button type="button" className="w01b-action-btn" onClick={() => callbacks.onReturnNextPage?.()}><MonitorUp aria-hidden="true" /> 结束讲解</button>
       </div>
 
-      <div className="w01b-ball"><BallRadial expanded activeId="pen" /></div>
     </>
   )
 }
@@ -267,7 +267,7 @@ function ExplainBoard({ callbacks = {}, uiState = {} }) {
 function VoiceBoard({ callbacks = {} }) {
   return (
     <div className="w01c-voice">
-      <StagePlayer>
+      <StagePlayer showBall={false}>
         <div className="w01c-toppill">语音助手 · 边缘形态</div>
         <div className="w01c-rainbow" aria-hidden="true" />
         <div className="w01c-card">
@@ -403,12 +403,50 @@ function CaseSelectBoard({ callbacks = {} }) {
         </section>
       </div>
 
-      <div className="case-ball"><BallRadial expanded activeId="pen" /></div>
+    </>
+  )
+}
+
+// 随堂练互动页（对照 飞书白板端MVP image1：随堂练·小数除法 + 推送）
+function PracticeBoard({ callbacks = {} }) {
+  return (
+    <>
+      <div className="w01p-statuspill">
+        <span><Wifi aria-hidden="true" /> 网络良好</span>
+        <span className="w01p-sep" />
+        <span><MonitorUp aria-hidden="true" /> 投屏可用</span>
+        <span className="w01p-sep" />
+        <span><Mic aria-hidden="true" /> 麦克风正常</span>
+        <span className="w01p-clock">10:30</span>
+      </div>
+      <header className="w01p-title">
+        <span className="w01p-title-pencil"><Pencil aria-hidden="true" /></span>
+        随堂练 · 小数除法
+        <span className="w01p-title-star" />
+      </header>
+      <div className="w01p-grid">
+        <div className="w01p-qcard">
+          <p>学校运动会要做奖花。一根 <b>7.65</b> 米长的彩带，每 <b>0.45</b> 米剪成一段，这根彩带一共可以剪成多少段？</p>
+        </div>
+        <p className="w01p-placeholder">（此处为试题区，在编辑时可自由调整大小，也可以采用图片形式）</p>
+      </div>
+      <div className="w01p-answer"><span className="w01p-checkbox" /> 请同学们在平板端作答</div>
+
+      <button type="button" className="w01p-push" onClick={() => callbacks.onPushPractice?.()}>
+        <Rocket aria-hidden="true" /> 推送
+      </button>
     </>
   )
 }
 
 export default function W01View({ mode = 'waiting', data = {}, uiState = {}, callbacks = {} }) {
+  if (mode === 'practice') {
+    return (
+      <BubuShell className="bubu-shell--practice">
+        <PracticeBoard callbacks={callbacks} />
+      </BubuShell>
+    )
+  }
   if (mode === 'case') {
     return (
       <BubuShell className="bubu-shell--case">

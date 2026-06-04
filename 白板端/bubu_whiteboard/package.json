@@ -8,10 +8,12 @@
     "dev": "vite",
     "build": "vite build",
     "desktop": "npm run build && electron .",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "convert": "node server/convert-server.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
+    "pdfjs-dist": "^4.7.76",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

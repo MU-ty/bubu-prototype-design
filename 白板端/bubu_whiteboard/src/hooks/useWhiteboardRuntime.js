@@ -1199,6 +1199,28 @@ function reducer(state, event) {
         apiLog: [`PATCH /api/whiteboard/sessions/${state.classroomSession.id}/ui-state/floating-ball → edge=${edge}, collapsed=${edge !== 'none'} · source=mock`, ...state.apiLog].slice(0, 4),
       }, 'success', edge === 'none' ? '悬浮球已回弹到可见区域' : '悬浮球已吸附到边缘并半收')
     }
+    // 展开态拖动：按住中心 AI 拖动整个辐射环，保持 ballOpen/toolPanelOpen 不收环，仅移动位置（不吸边）
+    case 'BALL_RING_DRAG_MOVE': {
+      const bounds = event.bounds ?? { width: 1180, height: 664 }
+      const size = state.floatingBall.size ?? defaultFloatingBall.size
+      const clamped = clampBallToBounds(event.x, event.y, bounds, size)
+      return {
+        ...state,
+        floatingBall: {
+          ...state.floatingBall,
+          ...clamped,
+          edge: 'none',
+          collapsed: false,
+          dragPhase: 'dragging',
+          hoverTarget: 'none',
+        },
+      }
+    }
+    case 'BALL_RING_DRAG_END':
+      return {
+        ...state,
+        floatingBall: { ...state.floatingBall, dragPhase: 'idle', dropResult: 'none' },
+      }
     case 'SYNC_STRIP_ACTIVE_PANEL': {
       const panelId = normalizeStripPanelId(event.panelId ?? state.stripState.activePanel)
       if (state.stripState.activePanel === panelId) return state
