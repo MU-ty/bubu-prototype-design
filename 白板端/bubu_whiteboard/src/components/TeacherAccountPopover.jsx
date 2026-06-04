@@ -12,7 +12,7 @@ export default function TeacherAccountPopover({ data = teacherAccountData, uiSta
     <div className="wb-popover wb-popover--dark wb-account" data-runtime-source={uiState.source}>
       <header className="wb-dark-head">
         <strong>教师账号</strong>
-        <button type="button" className="wb-pop-close"><X aria-hidden="true" /></button>
+        <button type="button" className="wb-pop-close" data-action="closeTeacherAccount" onClick={() => callbacks.onClose?.()}><X aria-hidden="true" /></button>
       </header>
 
       <div className="wb-acc-current">

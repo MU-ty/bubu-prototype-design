@@ -4,14 +4,14 @@ import { dismissSteps } from '../data/whiteboardModel.js'
 const iconMap = { Save, MonitorX, Lock, RefreshCw, AlertTriangle, Home }
 
 // W00B10 下课收口确认对话框
-export default function DismissDialog() {
+export default function DismissDialog({ callbacks = {} }) {
   return (
     <>
       <div className="wb-dialog wb-dismiss">
         <header className="wb-dismiss-head">
           <span className="wb-dismiss-mark"><AlertCircle aria-hidden="true" /></span>
           <div><strong>确认下课</strong><small>将自动完成课堂收口流程</small></div>
-          <button type="button" className="wb-pop-close"><X aria-hidden="true" /></button>
+          <button type="button" className="wb-pop-close" data-action="closeDismiss" onClick={() => callbacks.onClose?.()}><X aria-hidden="true" /></button>
         </header>
 
         <div className="wb-dismiss-steps">

@@ -14,6 +14,7 @@ import TextbookPopover from '../components/TextbookPopover.jsx'
 import W01View from '../components/W01View.jsx'
 import SideStrip from '../components/SideStrip.jsx'
 import WhiteboardView from '../components/WhiteboardView.jsx'
+import RuntimeInkLayer from './RuntimeInkLayer.jsx'
 import { useWhiteboardRuntime } from '../hooks/useWhiteboardRuntime.js'
 import {
   selectBallScenarioProps,
@@ -22,6 +23,7 @@ import {
   selectFloatingBallProps,
   selectHomeViewProps,
   selectTeacherAccountProps,
+  selectTextbookProps,
   selectWhiteboardViewProps,
   selectW01RecycleProps,
 } from './whiteboardRuntimeSelectors.js'
@@ -140,6 +142,7 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
           return
         }
         runtime.actions.openStripPanel(item.id)
+        if (item.id === 'board') runtime.actions.dispatch({ type: 'OPEN_WHITEBOARD' })
         if (viewId) sceneContext.navigateToView?.(viewId, { returnViewId: 'B01' })
       },
       onPointerDown: (event) => {
@@ -211,20 +214,23 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
     if (!['ready', 'open'].includes(strip.lifecycle ?? 'ready')) return undefined
     if (strip.collapsed) return undefined
     if (!strip.edge || strip.edge === 'none') return undefined
+    // popover/选中态打开时，边栏不自动收叠（避免选中功能时边栏自己缩走）
+    if (['cloud', 'textbook', 'classroom', 'teacher', 'component', 'dismiss'].includes(strip.activePanel)) return undefined
     const timer = window.setTimeout(() => {
       runtime.actions.toggleStripCollapse(true)
     }, 1800)
     return () => window.clearTimeout(timer)
-  }, [runtime.actions, strip.collapsed, strip.edge, strip.lifecycle])
+  }, [runtime.actions, strip.activePanel, strip.collapsed, strip.edge, strip.lifecycle])
 
   return <SideStrip {...stripProps} />
 }
 
 function RuntimeFloatingBallOverlay({ runtime }) {
   const props = selectFloatingBallProps(runtime)
-  const toolScenarioProps = runtime.state.toolPanelOpen
-    ? selectBallScenarioProps(runtime, runtime.state.activeTool ?? 'pen')
-    : null
+  const activeTool = runtime.state.activeTool ?? 'pen'
+  const ringOpen = Boolean(runtime.state.ballOpen || runtime.state.toolPanelOpen)
+  // 就地墨迹：选中笔/板擦且环已收起 → 在当前界面真实书写/擦除（不跳静态屏）
+  const inkTool = !ringOpen && (activeTool === 'pen' || activeTool === 'eraser') ? activeTool : 'none'
   const stageRef = useRef(null)
   const pointerRef = useRef(null)
   const bootstrappedRef = useRef(false)
@@ -328,11 +334,8 @@ function RuntimeFloatingBallOverlay({ runtime }) {
       data-tool-panel-open={String(Boolean(runtime.state.toolPanelOpen))}
       data-active-tool={runtime.state.activeTool ?? 'pen'}
     >
-      {toolScenarioProps ? (
-        <div className="wb-runtime-tool-scenario" data-runtime-source="useWhiteboardRuntime" data-active-tool={runtime.state.activeTool ?? 'pen'}>
-          <BallScenario {...toolScenarioProps} />
-        </div>
-      ) : uiState.ballOpen ? (
+      <RuntimeInkLayer tool={inkTool} />
+      {ringOpen ? (
         <div
           className="wb-runtime-radial-anchor"
           data-runtime-source={uiState.source}
@@ -341,8 +344,12 @@ function RuntimeFloatingBallOverlay({ runtime }) {
         >
           <BallRadial
             expanded
-            activeId={runtime.state.activeTool ?? 'pen'}
-            callbacks={{ onToolSelect: callbacks.onToolSelect, onCenterClick: handleCenterClick }}
+            activeId={activeTool}
+            callbacks={{
+              onToolSelect: callbacks.onToolSelect,
+              onSecondarySelect: () => handleCenterClick(),
+              onCenterClick: handleCenterClick,
+            }}
           />
         </div>
       ) : (
@@ -428,7 +435,16 @@ const sceneRenderers = {
       <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
         <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="teacher" />
         <RuntimePanelAnchor runtime={runtime} panelId="teacher">
-          <TeacherAccountPopover {...props} />
+          <TeacherAccountPopover
+            {...props}
+            callbacks={{
+              ...props.callbacks,
+              onClose: () => {
+                runtime.actions.closeStripPanel('teacher')
+                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+              },
+            }}
+          />
         </RuntimePanelAnchor>
       </StagePlayer>
     )
@@ -445,7 +461,7 @@ const sceneRenderers = {
               ...props.callbacks,
               onClose: () => {
                 runtime.actions.closeStripPanel('cloud')
-                sceneContext.navigateToView?.('B01', { returnViewId: 'B02' })
+                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
               },
             }}
             onOpenCourseware={({ mode } = {}) => {
@@ -456,21 +472,42 @@ const sceneRenderers = {
       </StagePlayer>
     )
   },
-  'textbook.reader': (runtime, sceneContext = {}) => (
-    <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
-      <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="textbook" />
-      <RuntimePanelAnchor runtime={runtime} panelId="textbook">
-        <TextbookPopover />
-      </RuntimePanelAnchor>
-    </StagePlayer>
-  ),
+  'textbook.reader': (runtime, sceneContext = {}) => {
+    const props = selectTextbookProps(runtime)
+    return (
+      <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
+        <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="textbook" />
+        <RuntimePanelAnchor runtime={runtime} panelId="textbook">
+          <TextbookPopover
+            {...props}
+            callbacks={{
+              ...props.callbacks,
+              onClose: () => {
+                runtime.actions.closeStripPanel('textbook')
+                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+              },
+            }}
+          />
+        </RuntimePanelAnchor>
+      </StagePlayer>
+    )
+  },
   'class.control': (runtime, sceneContext = {}) => {
     const props = selectClassControlProps(runtime)
     return (
       <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
         <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="classroom" />
         <RuntimePanelAnchor runtime={runtime} panelId="classroom">
-          <ClassControlPopover {...props} />
+          <ClassControlPopover
+            {...props}
+            callbacks={{
+              ...props.callbacks,
+              onClose: () => {
+                runtime.actions.closeStripPanel('classroom')
+                sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+              },
+            }}
+          />
         </RuntimePanelAnchor>
       </StagePlayer>
     )
@@ -479,7 +516,14 @@ const sceneRenderers = {
     <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
       <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="component" />
       <RuntimePanelAnchor runtime={runtime} panelId="component">
-        <ComponentsPopover />
+        <ComponentsPopover
+          callbacks={{
+            onClose: () => {
+              runtime.actions.closeStripPanel('component')
+              sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+            },
+          }}
+        />
       </RuntimePanelAnchor>
     </StagePlayer>
   ),
@@ -502,7 +546,14 @@ const sceneRenderers = {
     <StagePlayer ballSlot={<RuntimeFloatingBallOverlay runtime={runtime} />}>
       <RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="dismiss" />
       <RuntimePanelAnchor runtime={runtime} panelId="dismiss">
-        <DismissDialog />
+        <DismissDialog
+          callbacks={{
+            onClose: () => {
+              runtime.actions.closeStripPanel('dismiss')
+              sceneContext.navigateToView?.('B06', { returnViewId: 'B06' })
+            },
+          }}
+        />
       </RuntimePanelAnchor>
     </StagePlayer>
   ),

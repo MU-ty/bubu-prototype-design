@@ -18,7 +18,7 @@ export default function ClassControlPopover({ data = classControlData, uiState =
     <div className="wb-popover wb-popover--dark wb-classctrl" data-runtime-source={uiState.source}>
       <header className="wb-dark-head">
         <strong>课堂控制</strong>
-        <button type="button" className="wb-pop-close"><X aria-hidden="true" /></button>
+        <button type="button" className="wb-pop-close" data-action="closeClassControl" onClick={() => callbacks.onClose?.()}><X aria-hidden="true" /></button>
       </header>
 
       <section className="wb-cc-block">

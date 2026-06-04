@@ -4,12 +4,12 @@ import { classComponents } from '../data/whiteboardModel.js'
 const iconMap = { Timer, UserRoundSearch, Lightbulb, EyeOff, Users, BarChart3 }
 
 // W00B07 组件（课堂组件占位，深色弹窗）
-export default function ComponentsPopover() {
+export default function ComponentsPopover({ callbacks = {} }) {
   return (
     <div className="wb-popover wb-popover--dark wb-components">
       <header className="wb-dark-head">
         <div><strong>组件</strong><small>常用课堂组件 · 轻量入口</small></div>
-        <button type="button" className="wb-pop-close"><X aria-hidden="true" /></button>
+        <button type="button" className="wb-pop-close" data-action="closeComponents" onClick={() => callbacks.onClose?.()}><X aria-hidden="true" /></button>
       </header>
 
       <div className="wb-comp-grid">

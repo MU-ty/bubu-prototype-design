@@ -63,6 +63,19 @@ body.wb-replica-body {
   box-shadow: 0 32px 88px rgba(0,0,0,.58);
 }
 .wb-runtime-container { position: absolute; inset: 0; }
+/* 就地墨迹层：笔/板擦激活时在当前教学背景上真实书写；非激活不拦截指针 */
+.wb-runtime-ink { position: absolute; inset: 0; z-index: 91; pointer-events: none; touch-action: none; }
+.wb-runtime-ink.is-active { pointer-events: auto; cursor: crosshair; }
+.wb-runtime-ink.is-eraser.is-active { cursor: cell; }
+/* 课件只读播放态下，隐藏空白白板(黑板)层，避免白板与课件混成一屏 */
+.wb-board--courseware .wb-chalk-title,
+.wb-board--courseware .wb-chalk-subtitle,
+.wb-board--courseware .wb-chalk-solve,
+.wb-board--courseware .wb-chalk-thought,
+.wb-board--courseware .wb-chalk-axis,
+.wb-board--courseware .wb-chalk-figures,
+.wb-board--courseware .wb-board-source-card,
+.wb-board--courseware .wb-board-layer-state { display: none; }
 .wb-runtime-floating-stage {
   position: absolute;
   inset: 0;

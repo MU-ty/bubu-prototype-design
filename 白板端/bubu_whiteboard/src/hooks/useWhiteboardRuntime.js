@@ -1668,6 +1668,24 @@ function reducer(state, event) {
         apiLog: [`${result.meta?.endpoint ?? 'POST /api/whiteboard/cloud/resources/annotation-copies'} → copy=${result.copy?.copyId} sourceMutated=${String(result.sourceMutated)} checksumStable=${String(result.sourceChecksumBefore === result.sourceChecksumAfter)} · source=${result.meta?.source ?? 'mock'}`, ...state.apiLog].slice(0, 4),
       }, 'success', `批注已另存到教师云空间：${result.copy?.resourceTitle}`)
     }
+    case 'OPEN_WHITEBOARD':
+      // 点「白板」=进入空白可写白板（与课件只读播放分离）
+      return {
+        ...state,
+        classroomSession: {
+          ...state.classroomSession,
+          mode: 'board',
+          currentMaterial: {
+            ...state.classroomSession.currentMaterial,
+            type: 'whiteboard',
+            mode: 'board',
+            resourceId: 'local-board',
+            title: '空白白板',
+            readonly: false,
+          },
+        },
+        apiStatus: 'whiteboard opened',
+      }
     case 'SELECT_TOOL':
       const nextCaptureTask = event.tool === 'capture'
         ? {
@@ -1681,12 +1699,15 @@ function reducer(state, event) {
       const nextFloatingBall = state.floatingBall.edge !== 'none'
         ? snapBallToEdge({ ...state.floatingBall, dragPhase: 'idle' }, event.bounds ?? { width: 1180, height: 664 })
         : { ...state.floatingBall, dragPhase: 'idle' }
+      // 笔/板擦/撤销 = 就地工具：选中后收起环，立即在「当前界面」生效（写字/擦除），不跳静态屏。
+      // 更多/学科/选择/截屏 = 保留环并展开二/三环子项（同样在当前界面就地展开）。
+      const ringStaysOpen = !['pen', 'eraser', 'undo'].includes(event.tool)
       return {
         ...state,
         activeTool: event.tool,
         floatingToolState: getFloatingToolState(event.tool),
-        ballOpen: true,
-        toolPanelOpen: true,
+        ballOpen: ringStaysOpen,
+        toolPanelOpen: ringStaysOpen,
         floatingBall: nextFloatingBall,
         transientLayer: {
           ...state.transientLayer,
