@@ -70,9 +70,18 @@ export default function BallRadial({
   ringItems = ballRingItems,
   secondaryItems = SEC_ITEMS,
   callbacks = {},
+  activeSubtool = undefined,
+  inkColor = undefined,
+  inkWidth = undefined,
 }) {
-  // 展开中心 = 被点击一环项的角度
-  const activeAngle = (ringItems.find((i) => i.id === activeId) || { angle: 26 }).angle
+  // 运行态：传入 activeSubtool 即由用户实际选择驱动二三环高亮（点选才蓝）；静态复刻态沿用数据 active
+  const runtimeDriven = activeSubtool !== undefined
+  const isSubActive = (item) => runtimeDriven
+    ? Boolean(activeSubtool && activeSubtool.parent === activeId && activeSubtool.id === item.id)
+    : Boolean(item.active)
+  // 展开中心 = 被点击一环项的角度；无选中工具(activeId=null)时不高亮任何扇区/不展开二三环
+  const activeItem = ringItems.find((i) => i.id === activeId)
+  const activeAngle = activeItem ? activeItem.angle : null
   const secItems = expanded ? secondaryItems[activeId] : null
   const secStep = SEC_STEP[activeId] || 20
   // 二环展开中心：默认被点击项角度，部分态（如选择）按锚点向盘空白侧偏移
@@ -94,7 +103,7 @@ export default function BallRadial({
   const moreTerAngles = moreTer ? fan(MORE_TER_CENTER, moreTer.length, MORE_TER_STEP) : []
   return (
     <div className={`wb-radial ${className}`}>
-      <span className="wb-radial-disc" style={{ background: discGradient(activeAngle) }} />
+      <span className="wb-radial-disc" style={{ background: activeAngle != null ? discGradient(activeAngle) : 'rgba(255,255,255,.96)' }} />
       {ringItems.map((item) => {
         const Icon = iconMap[item.icon]
         const { x, y } = polar(item.angle, RADIUS)
@@ -130,7 +139,7 @@ export default function BallRadial({
               <button
                 key={item.id}
                 type="button"
-                className={`${secCls} ${item.active ? 'is-active' : ''} ${item.danger ? 'is-danger' : ''}`}
+                className={`${secCls} ${isSubActive(item) ? 'is-active' : ''} ${item.danger ? 'is-danger' : ''}`}
                 style={{ transform: `translate(${x}px, ${y}px)` }}
                 onClick={() => callbacks.onSecondarySelect?.(activeId, item.id, item.label)}
               >
@@ -152,14 +161,15 @@ export default function BallRadial({
           {ballPenColors.map((c, i) => {
             const { x, y } = polar(terAngles[i], TER_BTN)
             const isSpecialColor = ['palette', 'custom', 'picker'].includes(c.tone)
+            const colorActive = runtimeDriven ? (c.tone === inkColor) : c.active
             return (
-              <span key={c.id} role="button" className={`wb-radial-dot ${c.active ? 'is-active' : ''} ${c.tone === 'palette' ? 'is-palette' : ''} ${c.tone === 'custom' ? 'is-custom' : ''} ${c.tone === 'picker' ? 'is-picker' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, cursor: 'pointer', ...(!isSpecialColor ? { background: c.tone } : {}) }} onClick={() => { if (!isSpecialColor) callbacks.onTertiarySelect?.('color', c.tone) }} />
+              <span key={c.id} role="button" className={`wb-radial-dot ${colorActive ? 'is-active' : ''} ${c.tone === 'palette' ? 'is-palette' : ''} ${c.tone === 'custom' ? 'is-custom' : ''} ${c.tone === 'picker' ? 'is-picker' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, cursor: 'pointer', ...(!isSpecialColor ? { background: c.tone } : {}) }} onClick={() => { if (!isSpecialColor) callbacks.onTertiarySelect?.('color', c.tone) }} />
             )
           })}
           {ballStrokes.map((s, i) => {
             const { x, y } = polar(terAngles[ballPenColors.length + i], TER_BTN)
             return (
-              <span key={s.id} role="button" className={`wb-radial-stroke ${s.active ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, cursor: 'pointer' }} onClick={() => callbacks.onTertiarySelect?.('width', s.w)}>
+              <span key={s.id} role="button" className={`wb-radial-stroke ${(runtimeDriven ? (s.w === inkWidth) : s.active) ? 'is-active' : ''}`} style={{ transform: `translate(${x}px, ${y}px)`, cursor: 'pointer' }} onClick={() => callbacks.onTertiarySelect?.('width', s.w)}>
                 <i style={{ height: `${s.w}px` }} />
               </span>
             )

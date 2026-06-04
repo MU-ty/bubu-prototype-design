@@ -231,10 +231,10 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
 
 function RuntimeFloatingBallOverlay({ runtime }) {
   const props = selectFloatingBallProps(runtime)
-  const activeTool = runtime.state.activeTool ?? 'pen'
+  const activeTool = runtime.state.activeTool ?? null
   const ringOpen = Boolean(runtime.state.ballOpen || runtime.state.toolPanelOpen)
-  // 就地墨迹：选中笔/板擦且环已收起 → 在当前界面真实书写/擦除（不跳静态屏）
-  const inkTool = !ringOpen && runtime.state.inkEngaged && (activeTool === 'pen' || activeTool === 'eraser') ? activeTool : 'none'
+  // 就地墨迹：显式选中笔/板擦且环已收起 → 在当前界面真实书写/擦除（默认无选中=不绘制，页面可交互）
+  const inkTool = !ringOpen && (activeTool === 'pen' || activeTool === 'eraser') ? activeTool : 'none'
   // 就地选区：选中「选择」且环已收起 + 已选模式 → 在当前画面框选
   const selectLayerMode = !ringOpen && activeTool === 'select' ? (runtime.state.selectMode ?? 'rect') : 'none'
   const stageRef = useRef(null)
@@ -378,6 +378,9 @@ function RuntimeFloatingBallOverlay({ runtime }) {
           <BallRadial
             expanded
             activeId={activeTool}
+            activeSubtool={runtime.state.activeSubtool ?? null}
+            inkColor={runtime.state.inkStyle?.color}
+            inkWidth={runtime.state.inkStyle?.width}
             callbacks={{
               onToolSelect: callbacks.onToolSelect,
               onSecondarySelect: (parentId, itemId, label) =>

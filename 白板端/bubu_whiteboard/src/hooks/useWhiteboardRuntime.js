@@ -305,6 +305,7 @@ function serializeRuntimeState(state) {
     inkClearSignal: state.inkClearSignal,
     inkEngaged: state.inkEngaged,
     selectMode: state.selectMode,
+    activeSubtool: state.activeSubtool,
     captureStatus: state.captureStatus,
     selectionActive: state.selectionActive,
     voiceOpen: state.voiceOpen,
@@ -607,11 +608,12 @@ const baseInitialState = {
       hasMeta: Boolean(initialCourseware.meta),
     },
   },
-  activeTool: 'pen',
+  activeTool: null,
   inkStyle: { color: '#2f6bff', width: 3, penType: 'hard', eraserMode: 'local' },
   inkClearSignal: 0,
   inkEngaged: false,
   selectMode: null,
+  activeSubtool: null,
   subjectToolWindow: { open: false, subjectId: null },
   floatingToolState: getFloatingToolState('pen'),
   ballOpen: false,
@@ -1765,23 +1767,24 @@ function reducer(state, event) {
     case 'SELECTION_MENU_ACTION':
       return { ...state, toast: `选区操作：${event.label}（演示占位）` }
     case 'CLEAR_SELECTION':
-      // 退出选择态：清空选区模式并退回默认笔态，避免选区层残留为持续可框选状态
+      // 退出选择态：清空选区并回到「无选中工具」(正常光标)，不残留为持续可框选
       return {
         ...state,
         selectMode: null,
         selectionActive: false,
-        activeTool: 'pen',
+        activeTool: null,
         inkEngaged: false,
         floatingToolState: getFloatingToolState('pen'),
       }
     case 'RESET_TOOL_STATE':
-      // 进入场景时复位一切就地工具态：根治选区/绘制/学科窗跨页/跨视图泄漏
+      // 进入场景时复位为「无选中工具」：休息态页面可交互、环展开无蓝、无残留
       return {
         ...state,
-        activeTool: 'pen',
+        activeTool: null,
         inkEngaged: false,
         selectMode: null,
         selectionActive: false,
+        activeSubtool: null,
         ballOpen: false,
         toolPanelOpen: false,
         subjectToolWindow: { open: false, subjectId: null },
@@ -1811,6 +1814,8 @@ function reducer(state, event) {
         toolPanelOpen: ringStaysOpen,
         // 仅显式选「笔/板擦」才进入就地绘制态；其它工具一律不绘制
         inkEngaged: event.tool === 'pen' || event.tool === 'eraser',
+        // 选一环工具时重置子工具选择，保证二环展开时无预选蓝
+        activeSubtool: null,
         floatingBall: nextFloatingBall,
         transientLayer: {
           ...state.transientLayer,

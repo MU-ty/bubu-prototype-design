@@ -30,7 +30,12 @@ export default function RuntimeSelectionLayer({ mode = 'none', onAction, onClear
 
   const down = (e) => {
     if (!active || e.button !== 0) return
-    if (done) { setDone(false); setBox(null); setPath(null) }
+    if (done) {
+      // 已完成选区：点菜单交给菜单处理；点选区外即消除并退出（无需点悬浮球）
+      if (e.target?.closest?.('.wb-rt-selmenu')) return
+      clearAll()
+      return
+    }
     try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch {}
     drawingRef.current = true
     const p = toPoint(e)
@@ -67,7 +72,7 @@ export default function RuntimeSelectionLayer({ mode = 'none', onAction, onClear
   return (
     <div
       ref={rootRef}
-      className={`wb-runtime-select ${active && !done ? 'is-active' : ''}`}
+      className={`wb-runtime-select ${active && !done ? 'is-active' : ''} ${active && done ? 'is-committed' : ''}`}
       data-select-mode={mode}
       data-select-done={String(done)}
       onPointerDown={down}
