@@ -217,6 +217,39 @@ export const ballSubjects = [
   { id: 'yuwen', label: '语文', icon: 'BookText', tone: '#f59e0b', angle: 238 },
 ]
 
+// W00A04 学科工具窗：点二环学科后弹出的深色工具窗（每学科 8 宫格，功能为演示占位）
+// 对齐产品文字稿 10.9 学科工具方向；tools = [显示名, lucide 图标名]
+export const subjectToolSets = {
+  shuxue: {
+    label: '数学',
+    tools: [
+      ['数轴', 'Ruler'], ['方格纸', 'Grid3x3'], ['分数条', 'Columns3'], ['单位换算', 'ArrowRightLeft'],
+      ['角度标注', 'Triangle'], ['对称轴', 'FlipHorizontal2'], ['平移旋转', 'RotateCw'], ['同类型题', 'FileText'],
+    ],
+  },
+  yuwen: {
+    label: '语文',
+    tools: [
+      ['拼音', 'Type'], ['笔顺', 'PenLine'], ['词卡', 'BookText'], ['组词', 'Languages'],
+      ['造句', 'MessageCircle'], ['古诗', 'Quote'], ['默写', 'SpellCheck'], ['同类型题', 'FileText'],
+    ],
+  },
+  yingyu: {
+    label: '英语',
+    tools: [
+      ['听写', 'Mic'], ['音标', 'Type'], ['词典', 'BookOpen'], ['时态', 'Clock'],
+      ['例句', 'MessageCircle'], ['朗读', 'Volume2'], ['对话', 'Languages'], ['同类型题', 'FileText'],
+    ],
+  },
+  kexue: {
+    label: '科学',
+    tools: [
+      ['几何画板', 'Triangle'], ['物理实验', 'Magnet'], ['化学模型', 'Atom'], ['元素周期', 'Beaker'],
+      ['电路图', 'Zap'], ['受力分析', 'ArrowRightLeft'], ['显微观察', 'Microscope'], ['同类型题', 'FileText'],
+    ],
+  },
+}
+
 // W00B03 电子课本（浅色弹窗：书架 + 阅读器，参考学生端）
 export const textbookData = {
   classInfo: '五年级（3）班 · 人教版',

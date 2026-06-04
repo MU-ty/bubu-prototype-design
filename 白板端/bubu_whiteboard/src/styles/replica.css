@@ -82,6 +82,10 @@ body.wb-replica-body {
   z-index: 90;
   pointer-events: none;
 }
+/* 学科工具窗：运行态可点击并浮于球/环之上（复用 .wb-tool-win 深色样式） */
+.wb-runtime-floating-stage .wb-tool-win { pointer-events: auto; z-index: 96; }
+.wb-tool-grid button { transition: background .15s ease; }
+.wb-tool-grid button:hover { background: #34406a; }
 .wb-runtime-floating-stage .wb-runtime-floating-ball {
   right: auto;
   top: auto;

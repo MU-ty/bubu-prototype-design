@@ -14,7 +14,9 @@ import TextbookPopover from '../components/TextbookPopover.jsx'
 import W01View from '../components/W01View.jsx'
 import SideStrip from '../components/SideStrip.jsx'
 import WhiteboardView from '../components/WhiteboardView.jsx'
+import SubjectToolWindow from '../components/SubjectToolWindow.jsx'
 import RuntimeInkLayer from './RuntimeInkLayer.jsx'
+import { subjectToolSets } from '../data/whiteboardModel.js'
 import { useWhiteboardRuntime } from '../hooks/useWhiteboardRuntime.js'
 import {
   selectBallScenarioProps,
@@ -336,6 +338,21 @@ function RuntimeFloatingBallOverlay({ runtime }) {
       data-active-tool={runtime.state.activeTool ?? 'pen'}
     >
       <RuntimeInkLayer tool={inkTool} color={runtime.state.inkStyle?.color} width={runtime.state.inkStyle?.width} />
+      {runtime.state.subjectToolWindow?.open && (
+        <SubjectToolWindow
+          subject={{ id: runtime.state.subjectToolWindow.subjectId, ...(subjectToolSets[runtime.state.subjectToolWindow.subjectId] ?? {}) }}
+          initialPos={(() => {
+            const cx = left + 38
+            const cy = top + 38
+            const winW = 300
+            let x = cx - 215 - winW
+            if (x < 12) x = cx + 215
+            const y = Math.max(12, Math.min(cy - 20, 408))
+            return { x, y }
+          })()}
+          onClose={() => runtime.actions.dispatch({ type: 'CLOSE_SUBJECT_TOOL' })}
+        />
+      )}
       {ringOpen ? (
         <div
           className="wb-runtime-radial-anchor"
