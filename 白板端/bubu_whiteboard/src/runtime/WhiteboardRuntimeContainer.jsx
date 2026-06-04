@@ -17,6 +17,7 @@ import WhiteboardView from '../components/WhiteboardView.jsx'
 import SubjectToolWindow from '../components/SubjectToolWindow.jsx'
 import RuntimeInkLayer from './RuntimeInkLayer.jsx'
 import RuntimeSelectionLayer from './RuntimeSelectionLayer.jsx'
+import RuntimeCaptureLayer from './RuntimeCaptureLayer.jsx'
 import { subjectToolSets } from '../data/whiteboardModel.js'
 import { useWhiteboardRuntime } from '../hooks/useWhiteboardRuntime.js'
 import {
@@ -237,6 +238,8 @@ function RuntimeFloatingBallOverlay({ runtime }) {
   const inkTool = !ringOpen && (activeTool === 'pen' || activeTool === 'eraser') ? activeTool : 'none'
   // 就地选区：选中「选择」且环已收起 + 已选模式 → 在当前画面框选
   const selectLayerMode = !ringOpen && activeTool === 'select' ? (runtime.state.selectMode ?? 'rect') : 'none'
+  // 就地截屏：选中「截屏」且环已收起 + 已选模式(选择区域/截取全屏)
+  const captureLayerMode = !ringOpen && activeTool === 'capture' && runtime.state.captureMode ? runtime.state.captureMode : 'none'
   const stageRef = useRef(null)
   const pointerRef = useRef(null)
   const bootstrappedRef = useRef(false)
@@ -352,6 +355,11 @@ function RuntimeFloatingBallOverlay({ runtime }) {
         mode={selectLayerMode}
         onAction={(label) => runtime.actions.dispatch({ type: 'SELECTION_MENU_ACTION', label })}
         onClear={() => runtime.actions.dispatch({ type: 'CLEAR_SELECTION' })}
+      />
+      <RuntimeCaptureLayer
+        mode={captureLayerMode}
+        onAction={(label) => runtime.actions.dispatch({ type: 'SELECTION_MENU_ACTION', label })}
+        onClear={() => runtime.actions.dispatch({ type: 'CLEAR_CAPTURE' })}
       />
       {runtime.state.subjectToolWindow?.open && (
         <SubjectToolWindow

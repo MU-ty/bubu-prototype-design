@@ -305,6 +305,7 @@ function serializeRuntimeState(state) {
     inkClearSignal: state.inkClearSignal,
     inkEngaged: state.inkEngaged,
     selectMode: state.selectMode,
+    captureMode: state.captureMode,
     activeSubtool: state.activeSubtool,
     captureStatus: state.captureStatus,
     selectionActive: state.selectionActive,
@@ -613,6 +614,7 @@ const baseInitialState = {
   inkClearSignal: 0,
   inkEngaged: false,
   selectMode: null,
+  captureMode: null,
   activeSubtool: null,
   subjectToolWindow: { open: false, subjectId: null },
   floatingToolState: getFloatingToolState('pen'),
@@ -1729,7 +1731,20 @@ function reducer(state, event) {
       const isPen = event.parentId === 'pen'
       const isEraser = event.parentId === 'eraser'
       const isSelect = event.parentId === 'select'
+      const isCapture = event.parentId === 'capture'
       const wantClear = isEraser && event.itemId === 'clear'
+      // 截屏子模式：收起环 → 进入就地截屏层（选择区域拖框 / 截取全屏）
+      if (isCapture) {
+        return {
+          ...state,
+          ballOpen: false,
+          toolPanelOpen: false,
+          activeTool: 'capture',
+          captureMode: event.itemId,
+          activeSubtool: { parent: 'capture', id: event.itemId },
+          toast: event.itemId === 'screen' ? '已截取全屏' : '请拖动选择截图区域',
+        }
+      }
       // 选择子模式：收起环 → 进入就地选区层让用户框选
       if (isSelect) {
         return {
@@ -1776,6 +1791,9 @@ function reducer(state, event) {
         inkEngaged: false,
         floatingToolState: getFloatingToolState('pen'),
       }
+    case 'CLEAR_CAPTURE':
+      // 退出截屏态：回到「无选中工具」
+      return { ...state, captureMode: null, activeTool: null }
     case 'RESET_TOOL_STATE':
       // 进入场景时复位为「无选中工具」：休息态页面可交互、环展开无蓝、无残留
       return {
@@ -1783,6 +1801,7 @@ function reducer(state, event) {
         activeTool: null,
         inkEngaged: false,
         selectMode: null,
+        captureMode: null,
         selectionActive: false,
         activeSubtool: null,
         ballOpen: false,
@@ -1814,8 +1833,9 @@ function reducer(state, event) {
         toolPanelOpen: ringStaysOpen,
         // 仅显式选「笔/板擦」才进入就地绘制态；其它工具一律不绘制
         inkEngaged: event.tool === 'pen' || event.tool === 'eraser',
-        // 选一环工具时重置子工具选择，保证二环展开时无预选蓝
+        // 选一环工具时重置子工具选择/截屏模式，保证二环展开时无预选蓝、不误触截屏层
         activeSubtool: null,
+        captureMode: null,
         floatingBall: nextFloatingBall,
         transientLayer: {
           ...state.transientLayer,

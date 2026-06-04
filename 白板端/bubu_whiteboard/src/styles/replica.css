@@ -100,6 +100,21 @@ body.wb-replica-body {
 .wb-rt-selmenu button:hover { background: #34406a; }
 .wb-rt-selclose { display: inline-flex; align-items: center; padding: 6px !important; }
 .wb-rt-selclose svg { width: 14px; height: 14px; }
+/* 就地截屏层：类苹果截屏（暗化遮罩 + 拖拽框选 + 闪光动画 + 三功能栏） */
+.wb-runtime-capture { position: absolute; inset: 0; z-index: 94; pointer-events: none; touch-action: none; }
+.wb-runtime-capture.is-active { pointer-events: auto; cursor: crosshair; }
+.wb-runtime-capture.is-committed { cursor: default; }
+.wb-rt-capdim { position: absolute; inset: 0; background: rgba(15,20,35,.45); display: flex; align-items: center; justify-content: center; }
+.wb-rt-caphint { color: #fff; font-size: 14px; background: rgba(0,0,0,.42); padding: 8px 16px; border-radius: 20px; }
+.wb-rt-capbox { position: absolute; border: 1.5px solid #fff; box-shadow: 0 0 0 9999px rgba(15,20,35,.45); }
+.wb-rt-capsize { position: absolute; top: -24px; left: 0; background: #2f6bff; color: #fff; font-size: 11px; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.wb-rt-capbar { position: absolute; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 12px; background: #1f2740; box-shadow: 0 14px 32px rgba(20,28,52,.35); pointer-events: auto; }
+.wb-rt-capbar button { display: inline-flex; align-items: center; gap: 5px; background: #2b3454; border: none; border-radius: 8px; padding: 7px 11px; color: #e7ecfa; font-size: 12px; cursor: pointer; }
+.wb-rt-capbar button svg { width: 14px; height: 14px; }
+.wb-rt-capbar button:hover { background: #34406a; }
+.wb-rt-capclose { padding: 7px !important; }
+.wb-rt-capflash { position: absolute; inset: 0; background: #fff; pointer-events: none; animation: wb-capflash .34s ease forwards; }
+@keyframes wb-capflash { from { opacity: .85; } to { opacity: 0; } }
 .wb-runtime-floating-stage .wb-runtime-floating-ball {
   right: auto;
   top: auto;
