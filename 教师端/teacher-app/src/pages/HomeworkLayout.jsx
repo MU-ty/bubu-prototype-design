@@ -6,6 +6,14 @@ import {
 } from 'lucide-react'
 import StepBar from '../components/StepBar.jsx'
 import { layoutGroups, questions } from '../data/questionBank.js'
+import { apiEnabled } from '../lib/api.js'
+import {
+  publishHomework,
+  setHomeworkQuestions,
+  updateHomework,
+} from '../lib/homeworkApi.js'
+import { resolveClassId } from '../lib/classUtils.js'
+import { useAuth } from '../context/AuthContext.jsx'
 import {
   normalizeHomeworkItems,
   publishHomeworkToStore,
@@ -31,6 +39,7 @@ const fallbackItems = layoutGroups.flatMap(g => g.items.map(q => ({ ...q, group:
 export default function HomeworkLayout() {
   const navigate = useNavigate()
   const { state } = useLocation()
+  const { user } = useAuth()
   const [name, setName] = useState(state?.name || '五年级小数除法巩固练习')
   const [editing, setEditing] = useState(false)
 
@@ -100,20 +109,44 @@ export default function HomeworkLayout() {
   const totalScore = items.reduce((s, q) => s + (q.score || 0), 0)
 
   const finish = (msg) => { setToast(msg); setTimeout(() => navigate('/homework', { state: { toast: msg } }), 900) }
-  const saveDraft = () => {
+  const saveDraft = async () => {
     if (items.length === 0) {
       setToast('请先添加题目')
+      return
+    }
+    if (apiEnabled && draftId) {
+      try {
+        await setHomeworkQuestions(draftId, items.map((item) => item.id))
+        await updateHomework(draftId, { name: name.trim() || '未命名作业' })
+        finish('已保存草稿，可在「未发布」中继续编辑')
+      } catch (err) {
+        flashToast(err.message || '保存草稿失败')
+      }
       return
     }
     saveDraftToStore({ id: draftId, name: name.trim() || '未命名作业', items })
     finish('已保存草稿，可在「未发布」中继续编辑')
   }
-  const publish = () => {
+  const publish = async () => {
     if (items.length === 0) {
       setToast('请先添加题目')
       return
     }
     setPublishOpen(false)
+    if (apiEnabled && draftId) {
+      try {
+        await setHomeworkQuestions(draftId, items.map((item) => item.id))
+        await updateHomework(draftId, {
+          name: name.trim() || '未命名作业',
+          classId: resolveClassId([...classes][0], user?.classes),
+        })
+        await publishHomework(draftId, { deadline })
+        finish(`已发布给 ${[...classes].join('、') || '所选班级'}`)
+      } catch (err) {
+        flashToast(err.message || '发布失败')
+      }
+      return
+    }
     publishHomeworkToStore({ id: draftId, name: name.trim() || '未命名作业', items, classes: [...classes], deadline })
     finish(`已发布给 ${[...classes].join('、') || '所选班级'}`)
   }

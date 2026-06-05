@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
+import '../../core/api/api_config.dart';
+import '../../core/widgets/motion.dart';
+import '../../core/widgets/tablet_frame.dart';
 import '../../data/learning_store.dart';
 import '../../data/models/answer.dart';
 import '../../data/models/homework.dart';
@@ -8,6 +11,7 @@ import '../../data/models/question.dart';
 import '../_shared/answer_top_bar.dart';
 import '../_shared/countdown_timer.dart';
 import '../_shared/handwriting/handwriting_controller.dart';
+import 'result_page.dart';
 import 'widgets/answer_method_body.dart';
 
 /// S07/05·06 作业作答页：题目列表 + 作答区(多题型 + 作答方式切换) + 提交检查。
@@ -68,8 +72,31 @@ class _AnswerPageState extends State<AnswerPage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('再检查一下')),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
+              if (ApiConfig.useApi) {
+                final updated = await _store.submitHomework(widget.homework.id);
+                if (!mounted) return;
+                if (updated == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(_store.homeworkLoadError ?? '提交失败'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                  return;
+                }
+                if (!mounted) return;
+                Navigator.of(context).pushReplacement(
+                  bubuPageRoute(
+                    builder: (_) => TabletFrame(
+                      child: ResultPage(homework: updated),
+                    ),
+                  ),
+                );
+                return;
+              }
+              if (!mounted) return;
               Navigator.of(context).maybePop();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('已提交，等待老师批改'), duration: Duration(seconds: 1)),

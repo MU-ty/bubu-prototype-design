@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
+import '../../core/api/api_config.dart';
+import '../../core/student_session.dart';
 import '../../core/widgets/motion.dart';
+import '../../data/whiteboard_signal_bridge.dart';
 import '../notes/notes_overview_page.dart';
+import 'courseware_api_mapper.dart';
 
 class CoursewarePage extends StatefulWidget {
   const CoursewarePage({super.key});
@@ -16,57 +20,100 @@ class _CoursewarePageState extends State<CoursewarePage> {
   double _zoom = 0.92;
   bool _notePanelOpen = true;
   bool _fullScreen = false;
+  bool _loading = false;
+  String? _coursewareId;
+  String _coursewareTitle = '课件播放';
+  String _coursewareSubject = '数学';
   _CoursewareTool _tool = _CoursewareTool.none;
   String? _toast;
   Rect? _selectionRect;
   Offset? _selectionStart;
   _InkStroke? _activeStroke;
-  final List<List<_InkStroke>> _inkStrokes = List.generate(4, (_) => []);
+  List<CoursewareSlideView> _slides = CoursewareApiMapper.mockSlides();
+  List<List<_InkStroke>> _inkStrokes = [[]];
 
-  static const _slides = [
-    _CoursewareSlide(
-      tag: '导入',
-      title: '8.2 一元一次不等式',
-      subtitle: '从生活场景理解不等关系，并会用式子表达。',
-      prompt: '问题：2x + 3 > 7',
-      bullets: ['比较两个数量关系', '用数轴表示解集', '理解不等号方向'],
-      note: '课件已同步，学生端可跟随课堂播放并整理自己的课堂笔记。',
-      pageNo: '01',
-      accent: AppColors.brand,
-    ),
-    _CoursewareSlide(
-      tag: '探究思考',
-      title: '解不等式：2x + 3 > 7',
-      subtitle: '请写出解集，并在数轴上表示出来。',
-      prompt: '2x + 3 > 7',
-      bullets: ['移项：2x > 4', '系数化为 1：x > 2', '在 2 处画空心点并向右延伸'],
-      note: '收到课堂互动推送后，学生端会自动进入作答页。',
-      pageNo: '02',
-      accent: AppColors.subjectOrange,
-    ),
-    _CoursewareSlide(
-      tag: '性质归纳',
-      title: '不等式的性质',
-      subtitle: '加减同数方向不变，乘除负数方向改变。',
-      prompt: '若 a > b，则 a - 3 > b - 3',
-      bullets: ['同加同减：方向不变', '同乘同除正数：方向不变', '同乘同除负数：方向改变'],
-      note: '课堂标注会同步到笔记，便于课后回顾。',
-      pageNo: '03',
-      accent: AppColors.subjectPurple,
-    ),
-    _CoursewareSlide(
-      tag: '随堂练',
-      title: '课堂练习：同步检测',
-      subtitle: '比较 2x + 3 与 7 的大小关系，并说明理由。',
-      prompt: '当 x 满足什么条件时，2x + 3 > 7？',
-      bullets: ['选择题提交', '手写过程保留', '提交后等待老师讲评'],
-      note: '本页可接收随堂练推送，提交前不会展示正确答案。',
-      pageNo: '04',
-      accent: AppColors.success,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _resetInkStrokes();
+    if (ApiConfig.useApi) {
+      _loadFromCloud();
+    }
+    WhiteboardSignalBridge.instance.addListener(_onWhiteboardSignal);
+  }
 
-  _CoursewareSlide get _slide => _slides[_selectedIndex];
+  @override
+  void dispose() {
+    WhiteboardSignalBridge.instance.removeListener(_onWhiteboardSignal);
+    super.dispose();
+  }
+
+  void _resetInkStrokes() {
+    _inkStrokes = List.generate(_slides.length, (_) => <_InkStroke>[]);
+  }
+
+  Future<void> _loadFromCloud({bool followTeacherPage = false}) async {
+    if (!ApiConfig.useApi) return;
+    setState(() => _loading = true);
+    try {
+      StudentSession.instance.syncClientToken();
+      final api = StudentSession.instance.api;
+      Map<String, dynamic>? data;
+      var teacherPage = 0;
+
+      final current = await api.getCurrentCourseware();
+      if (current['active'] == true && current['id'] != null) {
+        data = current;
+        if (current['currentPage'] is num) {
+          teacherPage = (current['currentPage'] as num).toInt();
+        }
+        final sessionId = current['sessionId']?.toString();
+        if (sessionId != null && sessionId.isNotEmpty) {
+          await WhiteboardSignalBridge.instance.connectToSession(sessionId);
+        }
+      } else {
+        final items = await api.listCoursewares();
+        if (items.isNotEmpty) {
+          data = await api.getCourseware(items.first['id']?.toString() ?? '');
+        }
+      }
+
+      if (!mounted || data == null) return;
+      final view = CoursewareApiMapper.fromJson(data);
+      if (view == null) return;
+
+      setState(() {
+        _coursewareId = view.id;
+        _coursewareTitle = view.title;
+        _coursewareSubject = view.subject;
+        _slides = view.slides;
+        _resetInkStrokes();
+        if (followTeacherPage && teacherPage > 0) {
+          _selectedIndex = (teacherPage - 1).clamp(0, _slides.length - 1);
+        }
+      });
+    } catch (_) {
+      if (mounted) _showToast('加载云端课件失败');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _onWhiteboardSignal() {
+    final signal = WhiteboardSignalBridge.instance.lastPageChanged;
+    if (signal == null || !mounted) return;
+    if (_coursewareId != null &&
+        signal.coursewareId.isNotEmpty &&
+        signal.coursewareId != _coursewareId) {
+      return;
+    }
+    final next = signal.pageNo - 1;
+    if (next < 0 || next >= _slides.length) return;
+    setState(() => _selectedIndex = next);
+    _showToast('已同步到老师第 ${signal.pageNo} 页');
+  }
+
+  CoursewareSlideView get _slide => _slides[_selectedIndex];
 
   void _go(int next) {
     setState(() {
@@ -148,8 +195,8 @@ class _CoursewarePageState extends State<CoursewarePage> {
           children: [
             _sheetAction(Icons.sync_rounded, '重新同步老师当前页', () {
               Navigator.of(context).pop();
-              _go(1);
-              _showToast('已同步到老师第 2 页');
+              _loadFromCloud(followTeacherPage: true);
+              _showToast('正在同步老师当前页…');
             }),
             _sheetAction(Icons.save_alt_rounded, '保存批注副本到课堂笔记', () {
               Navigator.of(context).pop();
@@ -167,6 +214,12 @@ class _CoursewarePageState extends State<CoursewarePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loading && _slides.isEmpty) {
+      return const Material(
+        color: AppColors.pageBg,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
     return Material(
       color: AppColors.pageBg,
       child: Stack(
@@ -275,15 +328,27 @@ class _CoursewarePageState extends State<CoursewarePage> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '数学 · 8.2 一元一次不等式 · 第 ${_selectedIndex + 1}/${_slides.length} 页',
+              '$_coursewareSubject · $_coursewareTitle · 第 ${_selectedIndex + 1}/${_slides.length} 页',
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
             ),
           ),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
           const SizedBox(width: 8),
           _roundIcon(
             Icons.cloud_done_outlined,
-            onTap: () => _showToast('云端同步完成，当前播放页已缓存'),
+            onTap: () {
+              _loadFromCloud(followTeacherPage: true);
+              _showToast('正在从云端刷新课件');
+            },
           ),
           const SizedBox(width: 8),
           _roundIcon(
@@ -344,9 +409,9 @@ class _CoursewarePageState extends State<CoursewarePage> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
-            '4 页 · 8 分钟 · 老师同步中',
-            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          Text(
+            '${_slides.length} 页 · 云端课件 · 老师同步中',
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
           const SizedBox(height: 14),
           Expanded(
@@ -525,7 +590,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
     );
   }
 
-  Widget _slideCanvas(_CoursewareSlide slide) {
+  Widget _slideCanvas(CoursewareSlideView slide) {
     return Container(
       key: ValueKey(slide.pageNo),
       padding: const EdgeInsets.all(34),
@@ -611,7 +676,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
               painter: _LessonChartPainter(accent: slide.accent),
             ),
           ),
-          if (_selectedIndex == 1)
+          if (_selectedIndex == 1 && slide.bullets.any((b) => b.contains('数轴')))
             Positioned(
               left: 48,
               bottom: 48,
@@ -1306,28 +1371,6 @@ class _CoursewareInkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CoursewareInkPainter oldDelegate) => true;
-}
-
-class _CoursewareSlide {
-  final String tag;
-  final String title;
-  final String subtitle;
-  final String prompt;
-  final List<String> bullets;
-  final String note;
-  final String pageNo;
-  final Color accent;
-
-  const _CoursewareSlide({
-    required this.tag,
-    required this.title,
-    required this.subtitle,
-    required this.prompt,
-    required this.bullets,
-    required this.note,
-    required this.pageNo,
-    required this.accent,
-  });
 }
 
 class _SlideBackgroundPainter extends CustomPainter {

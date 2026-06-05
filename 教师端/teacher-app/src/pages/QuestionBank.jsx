@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import {
   Bookmark,
   ChevronDown,
@@ -13,6 +13,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
+import { apiEnabled } from '../lib/api.js'
+import { listQuestions } from '../lib/questionBankApi.js'
 import {
   difficultyOptions,
   mathGrade5Catalog,
@@ -21,6 +23,23 @@ import {
   selectedQuestionIdsMock,
   textbookMeta,
 } from '../data/index.js'
+
+function mapApiToBankQuestion(q) {
+  return {
+    id: q.id,
+    content: q.content,
+    type: q.type,
+    difficulty: q.difficulty,
+    knowledgePoints: q.knowledgePoints?.length ? q.knowledgePoints : (q.knowledgeText ? [q.knowledgeText] : []),
+    chapterId: q.chapterId || '',
+    score: q.score || 0,
+    estimatedMinutes: q.estimatedMinutes || 5,
+    scene: q.meta?.scene || '作业',
+    source: q.source || '校本题库',
+    options: q.options || [],
+    answer: q.answer || '',
+  }
+}
 
 const pageTabs = ['作业', '测试', '考试']
 const sceneOptions = ['全部', '预习', '作业', '单元测', '阶段检测', '期中', '期末', '真题', '模拟']
@@ -43,6 +62,8 @@ const difficultyStyle = {
 const priorityQuestionIds = ['g5-q011', 'g5-q016', 'g5-q066', 'g5-q017', 'g5-q018']
 
 export default function QuestionBank() {
+  const [bankQuestions, setBankQuestions] = useState(questionBankMock)
+  const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState('作业')
   const [activeScene, setActiveScene] = useState('全部')
   const [activeType, setActiveType] = useState('全部')
@@ -58,6 +79,17 @@ export default function QuestionBank() {
   const [aiLoading, setAiLoading] = useState('')
   const [visibleCount, setVisibleCount] = useState(8)
 
+  useEffect(() => {
+    if (!apiEnabled) return
+    setLoading(true)
+    listQuestions({ pageSize: 200 })
+      .then((res) => {
+        if (res.items?.length) setBankQuestions(res.items.map(mapApiToBankQuestion))
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [])
+
   const catalogCounts = useMemo(() => {
     const counts = {}
     mathGrade5Catalog.forEach(chapter => {
@@ -65,7 +97,7 @@ export default function QuestionBank() {
       chapter.sections.forEach(section => {
         let sectionCount = 0
         section.knowledgePoints.forEach(point => {
-          const pointCount = questionBankMock.filter(question => question.knowledgePoints.includes(point)).length
+          const pointCount = bankQuestions.filter(question => question.knowledgePoints.includes(point)).length
           counts[point] = pointCount
           sectionCount += pointCount
         })
@@ -75,17 +107,17 @@ export default function QuestionBank() {
       counts[chapter.id] = chapterCount
     })
     return counts
-  }, [])
+  }, [bankQuestions])
 
   const filteredQuestions = useMemo(() => {
     const normalizedKeyword = keyword.trim()
-    const ranked = [...questionBankMock].sort((left, right) => {
+    const ranked = [...bankQuestions].sort((left, right) => {
       const leftPriority = priorityQuestionIds.indexOf(left.id)
       const rightPriority = priorityQuestionIds.indexOf(right.id)
       if (leftPriority !== -1 || rightPriority !== -1) {
         return (leftPriority === -1 ? 99 : leftPriority) - (rightPriority === -1 ? 99 : rightPriority)
       }
-      return left.number - right.number
+      return (left.number || 0) - (right.number || 0)
       })
 
     return ranked
@@ -98,11 +130,11 @@ export default function QuestionBank() {
         if (!normalizedKeyword) return true
         return question.content.includes(normalizedKeyword) || question.knowledgePoints.some(point => point.includes(normalizedKeyword))
       })
-  }, [activeDifficulty, activeScene, activeType, keyword, moreFilters, selectedKnowledge])
+  }, [activeDifficulty, activeScene, activeType, keyword, moreFilters, selectedKnowledge, bankQuestions])
 
   const visibleQuestions = filteredQuestions.slice(0, visibleCount)
 
-  const selectedQuestions = questionBankMock.filter(question => selectedIds.has(question.id))
+  const selectedQuestions = bankQuestions.filter(question => selectedIds.has(question.id))
   const totalScore = selectedQuestions.reduce((sum, question) => sum + question.score, 0)
   const totalMinutes = selectedQuestions.reduce((sum, question) => sum + question.estimatedMinutes, 0)
 

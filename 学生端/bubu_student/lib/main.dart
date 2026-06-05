@@ -3,6 +3,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'app/app_shell.dart';
+import 'core/api/api_config.dart';
+import 'core/student_session.dart';
+import 'features/auth/login_page.dart';
 import 'app/theme.dart';
 import 'core/widgets/tablet_frame.dart';
 import 'features/homework/homework_list_page.dart';
@@ -27,25 +30,8 @@ import 'data/mock_quiz_data.dart';
 import 'data/learning_store.dart';
 import 'data/models/homework.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // [调试] 把构建期异常直接画到屏幕，避免 web canvas 下白屏吞错。
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Material(
-      color: const Color(0xFFB00020),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          'RENDER ERROR\n\n${details.exceptionAsString()}\n\n${details.stack}',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 12,
-            fontFamily: 'monospace',
-          ),
-        ),
-      ),
-    );
-  };
   // 启用触控重采样：将高频触摸事件对齐到帧时序，消除平板拖拽起步抖动
   GestureBinding.instance.resamplingEnabled = true;
   // 锁定横屏（与 Android Manifest 双重保险，覆盖 hot reload / Web 场景）。
@@ -56,16 +42,74 @@ void main() {
   runApp(const BubuStudentApp());
 }
 
-class BubuStudentApp extends StatelessWidget {
+class BubuStudentApp extends StatefulWidget {
   const BubuStudentApp({super.key});
 
   @override
+  State<BubuStudentApp> createState() => _BubuStudentAppState();
+}
+
+class _BubuStudentAppState extends State<BubuStudentApp> {
+  bool _ready = !ApiConfig.useApi;
+  bool _loggedIn = !ApiConfig.useApi;
+
+  @override
+  void initState() {
+    super.initState();
+    ErrorWidget.builder = (FlutterErrorDetails details) {
+      return Material(
+        color: const Color(0xFFB00020),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'RENDER ERROR\n\n${details.exceptionAsString()}\n\n${details.stack}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ),
+      );
+    };
+    if (ApiConfig.useApi) {
+      _bootstrap();
+    }
+  }
+
+  Future<void> _bootstrap() async {
+    final ok = await StudentSession.instance.bootstrap();
+    if (!mounted) return;
+    setState(() {
+      _loggedIn = ok;
+      _ready = true;
+    });
+  }
+
+  void _onLoginSuccess() => setState(() => _loggedIn = true);
+
+  @override
   Widget build(BuildContext context) {
+    if (!_ready) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(),
+        home: const Scaffold(
+          backgroundColor: Color(0xFFE8EBF2),
+          body: Center(child: CircularProgressIndicator()),
+        ),
+      );
+    }
+
+    final home = ApiConfig.useApi && !_loggedIn
+        ? LoginPage(onSuccess: _onLoginSuccess)
+        : TabletFrame(child: Builder(builder: _debugHome));
+
     return MaterialApp(
       title: '步步学生端',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
-      home: TabletFrame(child: Builder(builder: _debugHome)),
+      home: home,
     );
   }
 

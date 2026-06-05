@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
+import '../../core/api/api_config.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/tablet_frame.dart';
 import '../../data/learning_store.dart';
@@ -43,6 +44,9 @@ class _HomeworkListPageState extends State<HomeworkListPage> {
         : widget.initialTab == HomeworkStatus.submitted
         ? _ListTab.submitted
         : _ListTab.todo;
+    if (ApiConfig.useApi) {
+      _store.refreshHomeworks();
+    }
   }
 
   LearningStore get _store => LearningStore.instance;
@@ -67,43 +71,58 @@ class _HomeworkListPageState extends State<HomeworkListPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.pageBg,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          AppSpacing.lg,
-          AppSpacing.page,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            StudentHeaderBar(
-              title: '作业列表',
-              subtitle: '作业  ›  作业列表',
-              onBack: () => Navigator.of(context).maybePop(),
+    return ListenableBuilder(
+      listenable: _store,
+      builder: (context, _) {
+        return Material(
+          color: AppColors.pageBg,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.lg,
+              AppSpacing.page,
+              AppSpacing.lg,
             ),
-            const SizedBox(height: AppSpacing.lg),
-            _tabBar(),
-            const SizedBox(height: AppSpacing.lg),
-            _filterRow(),
-            const SizedBox(height: AppSpacing.md),
-            InfoTipBar(text: _tip()),
-            const SizedBox(height: AppSpacing.md),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _list()),
-                  const SizedBox(width: AppSpacing.lg),
-                  SizedBox(width: 256, child: _overviewPanel()),
-                ],
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                StudentHeaderBar(
+                  title: '作业列表',
+                  subtitle: '作业  ›  作业列表',
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
+                if (_store.loadingHomeworks)
+                  const LinearProgressIndicator(minHeight: 2),
+                if (_store.homeworkLoadError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _store.homeworkLoadError!,
+                      style: const TextStyle(fontSize: 12, color: AppColors.danger),
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.lg),
+                _tabBar(),
+                const SizedBox(height: AppSpacing.lg),
+                _filterRow(),
+                const SizedBox(height: AppSpacing.md),
+                InfoTipBar(text: _tip()),
+                const SizedBox(height: AppSpacing.md),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _list()),
+                      const SizedBox(width: AppSpacing.lg),
+                      SizedBox(width: 256, child: _overviewPanel()),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -398,7 +417,11 @@ class _HomeworkListPageState extends State<HomeworkListPage> {
 
   void _openResult(Homework hw) {
     Navigator.of(context).push(
-      bubuPageRoute(builder: (_) => TabletFrame(child: ResultPage(homework: hw))),
+      bubuPageRoute(
+        builder: (_) => TabletFrame(
+          child: ResultPage(homework: hw),
+        ),
+      ),
     );
   }
 
@@ -428,7 +451,7 @@ class _HomeworkListPageState extends State<HomeworkListPage> {
           if (isTodo) ...[
             OverviewStat(icon: Icons.assignment_outlined, color: AppColors.brand, label: '今日', value: '${_todo.length}', boxed: true),
             const SizedBox(height: 12),
-            OverviewStat(icon: Icons.schedule_rounded, color: AppColors.warning, label: '即将截止', value: '1', boxed: true),
+            OverviewStat(icon: Icons.schedule_rounded, color: AppColors.warning, label: '即将截止', value: '${_todo.where((h) => h.deadline.difference(DateTime.now()).inHours <= 24 && h.deadline.isAfter(DateTime.now())).length}', boxed: true),
             const SizedBox(height: 12),
             OverviewStat(icon: Icons.mic_none_rounded, color: AppColors.subjectPurple, label: '需录制', value: '${_todo.where((h) => h.recordOriented).length}', boxed: true),
             const SizedBox(height: AppSpacing.md),

@@ -1,40 +1,261 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
+import '../../core/api/api_config.dart';
+import '../../core/api/api_mappers.dart';
+import '../../core/student_session.dart';
 import '../../core/widgets/status_chip.dart';
+import '../../data/learning_store.dart';
 import '../../data/models/homework.dart';
+import '../../data/models/question.dart';
 
 class _ResultItem {
   final int no;
   final String type;
+  final String stem;
   final bool correct;
   final String? wrongNote;
-  const _ResultItem(this.no, this.type, this.correct, [this.wrongNote]);
+  final double score;
+  final double maxScore;
+
+  const _ResultItem({
+    required this.no,
+    required this.type,
+    required this.stem,
+    required this.correct,
+    this.wrongNote,
+    this.score = 0,
+    this.maxScore = 0,
+  });
 }
 
 /// S07/09 作业结果（批改完成）。
 class ResultPage extends StatefulWidget {
   final Homework homework;
-  const ResultPage({super.key, required this.homework});
+  final Map<String, dynamic>? initialResult;
+  final List<Question>? initialQuestions;
+  const ResultPage({
+    super.key,
+    required this.homework,
+    this.initialResult,
+    this.initialQuestions,
+  });
 
   @override
   State<ResultPage> createState() => _ResultPageState();
 }
 
 class _ResultPageState extends State<ResultPage> {
-  int _selected = 3; // 默认看第4题（错题）
+  int _selected = 0;
+  bool _loading = false;
+  String? _loadError;
+  Map<String, dynamic>? _result;
+  List<_ResultItem> _items = const [];
+  List<Question> _questions = const [];
 
-  static const _items = [
-    _ResultItem(1, '选择题', true),
-    _ResultItem(2, '选择题', true),
-    _ResultItem(3, '选择题', true),
-    _ResultItem(4, '手写题', false, '解题步骤错误'),
-    _ResultItem(5, '口头说明题', true),
-    _ResultItem(6, '应用题', false, '数轴表示错误'),
-  ];
+  bool get _useRealData =>
+      ApiConfig.useApi || StudentSession.instance.isLoggedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_useRealData) {
+      _loading = true;
+      _hydrateFromApi();
+    } else if (widget.initialResult != null) {
+      _questions = widget.initialQuestions ?? widget.homework.questions;
+      final merged = ApiMappers.mergeHomeworkResult(widget.initialResult, _questions);
+      _applyResult(merged ?? widget.initialResult!);
+    }
+  }
+
+  Future<void> _hydrateFromApi() async {
+    final bundle = await LearningStore.instance.loadHomeworkResultBundle(widget.homework.id);
+    final questions = LearningStore.instance.questionsForHomework(widget.homework.id);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _questions = questions;
+      if (bundle != null) {
+        _applyResult(bundle);
+      } else {
+        _result = null;
+        _items = const [];
+        _loadError = LearningStore.instance.homeworkLoadError ?? '加载失败';
+      }
+    });
+  }
+
+  Question? _questionByNo(int no) {
+    for (final q in _questions) {
+      if (q.number == no) return q;
+    }
+    if (no > 0 && no <= _questions.length) return _questions[no - 1];
+    return null;
+  }
+
+  int _normalizeQuestionNo(dynamic raw) {
+    if (raw is num) return raw.toInt();
+    return int.tryParse('$raw') ?? 0;
+  }
+
+  void _enrichItemsFromQuestions() {
+    if (_questions.isEmpty || _items.isEmpty) return;
+    _items = _items.map((item) {
+      final q = _questionByNo(item.no);
+      if (q == null) return item;
+      return _ResultItem(
+        no: item.no,
+        type: item.type == '题目' ? q.type.label : item.type,
+        stem: item.stem.isEmpty ? q.stem : item.stem,
+        correct: item.correct,
+        wrongNote: item.wrongNote,
+        score: item.score,
+        maxScore: item.maxScore > 0 ? item.maxScore : q.score.toDouble(),
+      );
+    }).toList();
+  }
+
+  String _questionTypeLabel(String? raw) {
+    if (raw == null || raw.isEmpty) return '题目';
+    if (raw.contains('选择')) return '选择题';
+    if (raw.contains('填空')) return '填空题';
+    if (raw.contains('应用') || raw.contains('解答') || raw.contains('解决')) return '应用题';
+    if (raw.contains('手写')) return '手写题';
+    if (raw.contains('口头')) return '口头说明题';
+    return raw;
+  }
+
+  _ResultItem _itemFromDetail(Map<String, dynamic> map) {
+    final no = _normalizeQuestionNo(map['questionNo']);
+    final correct = map['isCorrect'] == true;
+    final type = _questionTypeLabel(map['type']?.toString());
+    final stem = map['stem']?.toString() ?? '';
+    final score = map['score'] is num ? (map['score'] as num).toDouble() : 0.0;
+    final maxScore = map['maxScore'] is num ? (map['maxScore'] as num).toDouble() : 0.0;
+    final feedback = map['feedback']?.toString();
+    return _ResultItem(
+      no: no,
+      type: type,
+      stem: stem,
+      correct: correct,
+      wrongNote: correct
+          ? null
+          : (feedback != null && feedback.isNotEmpty ? feedback : '作答有误'),
+      score: score,
+      maxScore: maxScore,
+    );
+  }
+
+  Map<String, dynamic>? _detailFor(int questionNo) {
+    final details = _result?['details'];
+    if (details is! List) return null;
+    for (final raw in details) {
+      if (raw is Map && _normalizeQuestionNo(raw['questionNo']) == questionNo) {
+        return Map<String, dynamic>.from(raw);
+      }
+    }
+    return null;
+  }
+
+  void _applyResult(Map<String, dynamic> data) {
+    final details = data['details'];
+    final items = <_ResultItem>[];
+    if (details is List) {
+      for (final raw in details) {
+        if (raw is Map) {
+          items.add(_itemFromDetail(Map<String, dynamic>.from(raw)));
+        }
+      }
+      items.sort((a, b) => a.no.compareTo(b.no));
+    }
+    _result = data;
+    _items = items;
+    _enrichItemsFromQuestions();
+    _loadError = items.isEmpty ? '暂无批改明细' : null;
+    _selected = items.indexWhere((item) => !item.correct);
+    if (_selected < 0) _selected = 0;
+  }
+
+  Future<void> _loadResult() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    await _hydrateFromApi();
+  }
+
+  int get _totalScore =>
+      _result?['totalScore'] is num ? (_result!['totalScore'] as num).round() : (widget.homework.score ?? 0);
+
+  int get _correctCount => _items.where((item) => item.correct).length;
+  int get _wrongCount => _items.where((item) => !item.correct).length;
+
+  int get _maxScore {
+    if (_result?['maxScore'] is num) return (_result!['maxScore'] as num).round();
+    final sum = _items.fold<double>(0, (acc, item) => acc + item.maxScore);
+    if (sum > 0) return sum.round();
+    return widget.homework.total * 5;
+  }
+
+  String get _resultStatus => _result?['status']?.toString() ?? '';
+
+  (String label, Color color, IconData icon) get _statusBadge {
+    switch (_resultStatus) {
+      case 'reviewed':
+        return ('批改完成', AppColors.success, Icons.check_circle_rounded);
+      case 'needs_review':
+        return ('待老师批阅', AppColors.warning, Icons.hourglass_top_rounded);
+      default:
+        return ('已提交', AppColors.brand, Icons.upload_rounded);
+    }
+  }
+
+  (int stars, String grade) get _scoreGrade {
+    if (_maxScore <= 0) return (0, '—');
+    final ratio = _totalScore / _maxScore;
+    if (ratio >= 0.9) return (5, '优秀');
+    if (ratio >= 0.8) return (4, '良好');
+    if (ratio >= 0.6) return (3, '及格');
+    if (ratio >= 0.4) return (2, '需努力');
+    return (1, '加油');
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Material(
+        color: AppColors.pageBg,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_useRealData && _items.isEmpty) {
+      return Material(
+        color: AppColors.pageBg,
+        child: Column(
+          children: [
+            _header(),
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.assignment_outlined, size: 48, color: AppColors.textHint),
+                    const SizedBox(height: 12),
+                    Text(
+                      _loadError ?? '暂无批改结果',
+                      style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(onPressed: _loadResult, child: const Text('重新加载')),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Material(
       color: AppColors.pageBg,
       child: Column(
@@ -63,6 +284,7 @@ class _ResultPageState extends State<ResultPage> {
   }
 
   Widget _header() {
+    final badge = _statusBadge;
     return Container(
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
@@ -79,11 +301,11 @@ class _ResultPageState extends State<ResultPage> {
           const SizedBox(width: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: const [
-              Icon(Icons.check_circle_rounded, size: 15, color: AppColors.success),
-              SizedBox(width: 5),
-              Text('批改完成', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.success)),
+            decoration: BoxDecoration(color: badge.$2.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(badge.$3, size: 15, color: badge.$2),
+              const SizedBox(width: 5),
+              Text(badge.$1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: badge.$2)),
             ]),
           ),
           const Spacer(),
@@ -97,6 +319,7 @@ class _ResultPageState extends State<ResultPage> {
   }
 
   Widget _scoreSummary() {
+    final grade = _scoreGrade;
     return Container(
       margin: const EdgeInsets.all(AppSpacing.lg),
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.lg),
@@ -106,28 +329,36 @@ class _ResultPageState extends State<ResultPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('得分（满分 100 分）', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+              const Text('得分', style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
               const SizedBox(height: 4),
-              Row(crossAxisAlignment: CrossAxisAlignment.end, children: const [
-                Text('86', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: AppColors.brand, height: 1)),
-                Padding(padding: EdgeInsets.only(bottom: 6, left: 4), child: Text('分', style: TextStyle(fontSize: 16, color: AppColors.brand))),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text('$_totalScore', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: AppColors.brand, height: 1)),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6, left: 4),
+                  child: Text('/ $_maxScore 分', style: const TextStyle(fontSize: 16, color: AppColors.textMuted)),
+                ),
               ]),
               const SizedBox(height: 6),
               Row(children: [
-                for (var i = 0; i < 5; i++) Icon(i < 4 ? Icons.star_rounded : Icons.star_border_rounded, size: 18, color: AppColors.warning),
+                for (var i = 0; i < 5; i++)
+                  Icon(i < grade.$1 ? Icons.star_rounded : Icons.star_border_rounded, size: 18, color: AppColors.warning),
                 const SizedBox(width: 8),
-                Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: AppColors.brandSurface, borderRadius: BorderRadius.circular(6)), child: const Text('良好', style: TextStyle(fontSize: 12, color: AppColors.brand, fontWeight: FontWeight.w600))),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: AppColors.brandSurface, borderRadius: BorderRadius.circular(6)),
+                  child: Text(grade.$2, style: const TextStyle(fontSize: 12, color: AppColors.brand, fontWeight: FontWeight.w600)),
+                ),
               ]),
             ],
           ),
           _vline(),
-          _summaryStat(Icons.check_circle_rounded, AppColors.success, '正确', '4', '题', '占比 66.7%'),
+          _summaryStat(Icons.check_circle_rounded, AppColors.success, '正确', '$_correctCount', '题', _items.isEmpty ? '' : '占比 ${(100 * _correctCount / _items.length).toStringAsFixed(1)}%'),
           _vline(),
-          _summaryStat(Icons.cancel_rounded, AppColors.danger, '错误', '2', '题', '占比 33.3%'),
+          _summaryStat(Icons.cancel_rounded, AppColors.danger, '错误', '$_wrongCount', '题', _items.isEmpty ? '' : '占比 ${(100 * _wrongCount / _items.length).toStringAsFixed(1)}%'),
           _vline(),
-          _summaryStat(Icons.edit_note_rounded, AppColors.warning, '待订正', '2', '题', '需要巩固'),
+          _summaryStat(Icons.edit_note_rounded, AppColors.warning, '待订正', '$_wrongCount', '题', _wrongCount > 0 ? '需要巩固' : '全部正确'),
           _vline(),
-          _summaryStat(Icons.schedule_rounded, AppColors.brand, '用时', '18', '分钟', '提交于 05-16 19:42'),
+          _summaryStat(Icons.schedule_rounded, AppColors.brand, '满分', '$_maxScore', '分', widget.homework.submittedAt != null ? '已提交' : '批改完成'),
         ],
       ),
     );
@@ -158,7 +389,7 @@ class _ResultPageState extends State<ResultPage> {
       decoration: BoxDecoration(color: AppColors.cardBg, borderRadius: BorderRadius.circular(AppRadius.card), border: Border.all(color: AppColors.border), boxShadow: AppShadows.card),
       child: Column(
         children: [
-          const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 12), child: Align(alignment: Alignment.centerLeft, child: Text('题目结果（6题）', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)))),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 12), child: Align(alignment: Alignment.centerLeft, child: Text('题目结果', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)))),
           const Divider(height: 1, color: AppColors.border),
           Expanded(
             child: ListView.builder(
@@ -209,6 +440,11 @@ class _ResultPageState extends State<ResultPage> {
                 ],
               ),
             ),
+            if (it.maxScore > 0)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text('${it.score.round()}/${it.maxScore.round()}', style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted)),
+              ),
             Text(it.correct ? '正确' : '错误', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: it.correct ? AppColors.success : AppColors.danger)),
             const SizedBox(width: 4),
             const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.textHint),
@@ -219,6 +455,21 @@ class _ResultPageState extends State<ResultPage> {
   }
 
   Widget _detail() {
+    if (_items.isEmpty) {
+      return Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: AppColors.cardBg, borderRadius: BorderRadius.circular(AppRadius.card), border: Border.all(color: AppColors.border), boxShadow: AppShadows.card),
+        child: const Text('暂无题目详情', style: TextStyle(color: AppColors.textMuted)),
+      );
+    }
+    final item = _items[_selected];
+    final detail = _detailFor(item.no);
+    final question = _questionByNo(item.no);
+    final answer = detail?['answer']?.toString() ?? '';
+    final feedback = detail?['feedback']?.toString() ?? item.wrongNote ?? '';
+    final stem = item.stem.isNotEmpty
+        ? item.stem
+        : (detail?['stem']?.toString() ?? question?.stem ?? '');
     return Container(
       decoration: BoxDecoration(color: AppColors.cardBg, borderRadius: BorderRadius.circular(AppRadius.card), border: Border.all(color: AppColors.border), boxShadow: AppShadows.card),
       child: SingleChildScrollView(
@@ -227,52 +478,68 @@ class _ResultPageState extends State<ResultPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              const Text('第 4 题 · 手写题', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textTitle)),
-              const SizedBox(width: 8),
-              const Text('（10分）', style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
-              const Spacer(),
-              Row(mainAxisSize: MainAxisSize.min, children: const [Icon(Icons.cancel_rounded, size: 16, color: AppColors.danger), SizedBox(width: 4), Text('答错', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.danger))]),
+              Expanded(
+                child: Text(
+                  '第 ${item.no} 题 · ${item.type}${item.maxScore > 0 ? '（${item.maxScore.round()}分）' : ''}',
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textTitle),
+                ),
+              ),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(item.correct ? Icons.check_circle_rounded : Icons.cancel_rounded, size: 16, color: item.correct ? AppColors.success : AppColors.danger),
+                const SizedBox(width: 4),
+                Text(item.correct ? '答对' : '答错', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: item.correct ? AppColors.success : AppColors.danger)),
+              ]),
             ]),
-            const SizedBox(height: 10),
-            const Text('解不等式：2 (x − 3) ≥ x + 5，并在数轴上表示解集。', style: TextStyle(fontSize: 15, color: AppColors.textBody, height: 1.5)),
-            const SizedBox(height: 16),
-            const Text('你的作答', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
-            const SizedBox(height: 8),
-            _answerImagePlaceholder(),
-            const SizedBox(height: 16),
-            _commentBlock('老师评语', '移项正确，数轴端点应为空心/实心需再判断。', AppColors.brandTint),
-            const SizedBox(height: 12),
-            const Text('正确答案', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: AppColors.chromeBg, borderRadius: BorderRadius.circular(AppRadius.button), border: Border.all(color: AppColors.border)),
-              child: const Text('x ≥ 11，在数轴上表示为：实心圆点 11，向右箭头。', style: TextStyle(fontSize: 14, color: AppColors.textBody)),
-            ),
+            if (stem.isEmpty && question == null && _useRealData)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: Text('题目加载中…', style: TextStyle(fontSize: 14, color: AppColors.textMuted)),
+              )
+            else if (stem.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const Text('题目', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: AppColors.chromeBg, borderRadius: BorderRadius.circular(AppRadius.button), border: Border.all(color: AppColors.border)),
+                child: Text(stem, style: const TextStyle(fontSize: 14, color: AppColors.textBody, height: 1.5)),
+              ),
+            ],
+            if (question != null && question.options.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ...question.options.map((opt) {
+                final selected = answer.toUpperCase().split(RegExp(r'[,，\s]+')).contains(opt.id.toUpperCase());
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: selected ? (item.correct ? AppColors.brandTint : AppColors.subjectRedBg) : AppColors.cardBg,
+                    borderRadius: BorderRadius.circular(AppRadius.button),
+                    border: Border.all(color: selected ? (item.correct ? AppColors.brand : AppColors.danger) : AppColors.border),
+                  ),
+                  child: Text('${opt.id}. ${opt.text}', style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
+                );
+              }),
+            ],
+            if (answer.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const Text('你的作答', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: AppColors.chromeBg, borderRadius: BorderRadius.circular(AppRadius.button), border: Border.all(color: AppColors.border)),
+                child: Text(answer, style: const TextStyle(fontSize: 14, color: AppColors.textBody)),
+              ),
+            ],
+            if (feedback.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _commentBlock('批改反馈', feedback, item.correct ? AppColors.brandTint : AppColors.subjectRedBg),
+            ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _answerImagePlaceholder() {
-    return Container(
-      height: 180,
-      decoration: BoxDecoration(color: const Color(0xFFFBFAF7), borderRadius: BorderRadius.circular(AppRadius.button), border: Border.all(color: AppColors.border)),
-      child: Stack(
-        children: [
-          const Center(child: Text('（学生手写作答图）', style: TextStyle(fontSize: 13, color: AppColors.textHint))),
-          Positioned(
-            right: 16,
-            top: 40,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
-              Text('步骤 2 计算错误', style: TextStyle(fontSize: 13, color: AppColors.danger, fontWeight: FontWeight.w600)),
-              Text('应为 5 + 6', style: TextStyle(fontSize: 13, color: AppColors.danger)),
-              SizedBox(height: 6),
-              Text('− 2 分', style: TextStyle(fontSize: 14, color: AppColors.danger, fontWeight: FontWeight.w700)),
-            ]),
-          ),
-        ],
       ),
     );
   }
@@ -294,6 +561,7 @@ class _ResultPageState extends State<ResultPage> {
   }
 
   Widget _rightPanel() {
+    final wrongItems = _items.where((e) => !e.correct).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -303,13 +571,20 @@ class _ResultPageState extends State<ResultPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(children: const [Text('本次问题归因', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)), SizedBox(width: 4), Icon(Icons.info_outline_rounded, size: 14, color: AppColors.textHint)]),
+              const Text('错题摘要', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)),
               const SizedBox(height: 12),
-              _cause(Icons.swap_horiz_rounded, AppColors.warning, '符号方向', '移项或变号错误'),
-              const SizedBox(height: 10),
-              _cause(Icons.timeline_rounded, AppColors.danger, '数轴表示', '端点实心/空心判断错误'),
-              const SizedBox(height: 10),
-              _cause(Icons.fact_check_outlined, AppColors.subjectPurple, '检验不足', '未代入检验答案'),
+              if (wrongItems.isEmpty)
+                const Text('全部答对，继续保持！', style: TextStyle(fontSize: 13.5, color: AppColors.success))
+              else
+                ...wrongItems.map((item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _cause(
+                        Icons.cancel_rounded,
+                        AppColors.danger,
+                        '第 ${item.no} 题 · ${item.type}',
+                        item.wrongNote ?? '作答有误',
+                      ),
+                    )),
             ],
           ),
         ),
@@ -320,15 +595,23 @@ class _ResultPageState extends State<ResultPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('知识点掌握情况', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)),
+              const Text('本次统计', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)),
               const SizedBox(height: 12),
-              const Text('本知识点得分：67%', style: TextStyle(fontSize: 13, color: AppColors.textBody)),
-              const SizedBox(height: 6),
-              ClipRRect(borderRadius: BorderRadius.circular(4), child: const LinearProgressIndicator(value: 0.67, minHeight: 7, backgroundColor: AppColors.border, valueColor: AlwaysStoppedAnimation(AppColors.brand))),
-              const SizedBox(height: 10),
-              const Text('全班平均：78%', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
-              const SizedBox(height: 4),
-              const Text('建议：加强数轴表示及检验方法的练习', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4)),
+              Text('正确 $_correctCount 题 · 错误 $_wrongCount 题', style: const TextStyle(fontSize: 13, color: AppColors.textBody)),
+              const SizedBox(height: 8),
+              if (_maxScore > 0) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: _totalScore / _maxScore,
+                    minHeight: 7,
+                    backgroundColor: AppColors.border,
+                    valueColor: const AlwaysStoppedAnimation(AppColors.brand),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text('得分率 ${(100 * _totalScore / _maxScore).toStringAsFixed(1)}%', style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+              ],
             ],
           ),
         ),
@@ -360,6 +643,7 @@ class _ResultPageState extends State<ResultPage> {
   }
 
   Widget _bottomBar() {
+    final fixLabel = _wrongCount > 0 ? '去订正 $_wrongCount 题' : '无需订正';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 14),
       decoration: const BoxDecoration(color: AppColors.cardBg, border: Border(top: BorderSide(color: AppColors.border))),
@@ -367,28 +651,19 @@ class _ResultPageState extends State<ResultPage> {
         children: [
           Expanded(
             child: OutlinedButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.menu_book_outlined, size: 18),
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
               style: OutlinedButton.styleFrom(foregroundColor: AppColors.brand, side: const BorderSide(color: AppColors.brand), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button))),
-              label: const Text('查看原作业', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              label: const Text('返回作业列表', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
           ),
           const SizedBox(width: 14),
           Expanded(
             child: FilledButton.icon(
-              onPressed: () {},
+              onPressed: _wrongCount > 0 ? () {} : null,
               icon: const Icon(Icons.edit_rounded, size: 18),
               style: FilledButton.styleFrom(backgroundColor: AppColors.brand, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button))),
-              label: const Text('去订正 2 题', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.star_outline_rounded, size: 18),
-              style: OutlinedButton.styleFrom(foregroundColor: AppColors.brand, side: const BorderSide(color: AppColors.brand), padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.button))),
-              label: const Text('加入错题本', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              label: Text(fixLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             ),
           ),
         ],

@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  Home, BookOpen, Layers, ClipboardList, Database,
-  CheckSquare, BarChart3, Archive, Settings, ChevronLeft, BookMarked,
+  Home, BookOpen, ClipboardList,
+  BarChart3, Settings, BookMarked,
   ChevronDown, ChevronRight, Grid3x3, Filter, Network
 } from 'lucide-react'
 
 const items = [
   { to: '/home', icon: Home, label: '首页' },
   { to: '/courseware', icon: BookOpen, label: '我的课件' },
-  { to: '/quiz', icon: Layers, label: '课堂互动设计' },
   { to: '/homework', icon: ClipboardList, label: '作业' },
   // B1 智能题库独立入口：按 Plan_2 决定暂不作为独立页面（作业流程内 H3 照做）。保留注释以便甲方反馈后恢复。
   // { to: '/question-bank', icon: Database, label: '智能题库' },
-  { to: '/review', icon: CheckSquare, label: '作业批阅' },
   { to: '/analytics', icon: BarChart3, label: '学情查看' },
   { to: '/knowledge-graph', icon: Network, label: '知识图谱' }
   // B7 校本资源：按 Plan_2 决定当前不做。保留注释以便后续恢复。
@@ -27,12 +25,10 @@ const allPages = [
   { code: 'T04', to: '/editor', label: '课件编辑器（全屏）' },
   // A1 听/默写：MVP 正式主路径不出现。保留旧原型索引注释，便于回溯。
   // { code: 'T06', to: '/dictation', label: '听写配置' },
-  { code: 'T07', to: '/quiz', label: '随堂练配置' },
   { code: 'T08', to: '/static-interactive', label: '静态题互动化（全屏）' },
   { code: 'T09', to: '/homework', label: '作业布置' },
   { code: 'T10', to: '/homework/layered', label: '分层发布确认' },
   { code: 'T11', to: '/question-bank', label: '智能题库' },
-  { code: 'T12', to: '/review', label: '作业批阅' },
   { code: 'T13', to: '/error-analysis', label: '错因分析' },
   { code: 'T14', to: '/lecture-gen', label: '讲评材料生成' },
   { code: 'T15', to: '/analytics', label: '学情看板' },
@@ -86,7 +82,7 @@ export default function Sidebar() {
           className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-50"
         >
           <Grid3x3 className="w-[18px] h-[18px]" />
-          <span className="flex-1 text-left">全部原型 (16)</span>
+          <span className="flex-1 text-left">全部原型 (14)</span>
           {allOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
         </button>
         {allOpen && (

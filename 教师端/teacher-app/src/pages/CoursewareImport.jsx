@@ -5,6 +5,9 @@ import {
   CheckCircle2, Edit3, AlertCircle, FilePlus, Loader2, Film, Image as ImageIcon
 } from 'lucide-react'
 import { pickAndParse, classifyExt, formatSize, hasDesktop, renderPdfBytes, stashImportedDeck } from '../lib/importEngine'
+import { apiEnabled } from '../lib/api.js'
+import { importUpload } from '../lib/coursewareApi.js'
+import { useAuth } from '../context/AuthContext.jsx'
 
 const steps = [
   { n: 1, title: '上传文件', sub: '上传课件原始文件', state: 'active' },
@@ -25,6 +28,7 @@ function stageState(current, target) {
 }
 
 export default function CoursewareImport() {
+  const { user } = useAuth()
   const desktop = hasDesktop()
   const [deck, setDeck] = useState(null)
   const [parsing, setParsing] = useState(false)
@@ -97,6 +101,16 @@ export default function CoursewareImport() {
         result = { name: file.name, ext, size: file.size, kind, pageCount: 1, pages: [{ page: 1, dataUrl: URL.createObjectURL(file) }] }
       }
       applyDeck(result)
+      if (apiEnabled && settings.uploadToCloud) {
+        try {
+          await importUpload(file, {
+            title: settings.title || file.name.replace(/\.[^.]+$/, ''),
+            classId: user?.classes?.[0]?.id,
+          })
+        } catch (uploadErr) {
+          setError(uploadErr.message || '云端上传失败，本地预览仍可用')
+        }
+      }
     } catch (e) {
       setError(e.message || '解析失败')
       setStage('error')

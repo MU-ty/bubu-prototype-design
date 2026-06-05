@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../core/api/api_config.dart';
+import '../core/student_session.dart';
 import '../core/widgets/bottom_tab_bar.dart';
+import '../data/learning_store.dart';
 import '../core/widgets/motion.dart';
 import '../core/widgets/tablet_frame.dart';
 import '../data/models/homework.dart';
@@ -37,13 +40,34 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     _pageController = PageController(initialPage: _index);
     _whiteboardSignal.addListener(_handleWhiteboardSignal);
+    if (ApiConfig.useApi) {
+      _connectClassroomWebSocket();
+    }
   }
 
   @override
   void dispose() {
     _whiteboardSignal.removeListener(_handleWhiteboardSignal);
+    if (ApiConfig.useApi) {
+      _whiteboardSignal.disconnect();
+    }
     _pageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _connectClassroomWebSocket() async {
+    try {
+      StudentSession.instance.syncClientToken();
+      final session = await StudentSession.instance.api.getClassroomSession();
+      if (session['active'] == true) {
+        final sessionId = session['sessionId']?.toString();
+        if (sessionId != null && sessionId.isNotEmpty) {
+          await _whiteboardSignal.connectToSession(sessionId);
+        }
+      }
+    } catch (_) {
+      // 无活跃课堂时静默忽略
+    }
   }
 
   void _handleWhiteboardSignal() {
@@ -79,11 +103,27 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  void _openHomeworkAnswer(Homework hw) {
-    if (hw.questions.isEmpty) {
+  Future<void> _openHomeworkAnswer(Homework hw) async {
+    var homework = hw;
+    if (ApiConfig.useApi && homework.questions.isEmpty) {
+      final loaded = await LearningStore.instance.loadHomeworkDetail(hw.id);
+      if (!mounted) return;
+      if (loaded == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('加载作业详情失败'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+        return;
+      }
+      homework = loaded;
+    }
+
+    if (homework.questions.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('「${hw.title}」暂无可作答题目'),
+          content: Text('「${homework.title}」暂无可作答题目'),
           duration: const Duration(seconds: 1),
         ),
       );
@@ -91,7 +131,7 @@ class _AppShellState extends State<AppShell> {
     }
     Navigator.of(context).push(
       bubuPageRoute(
-        builder: (_) => TabletFrame(child: AnswerPage(homework: hw)),
+        builder: (_) => TabletFrame(child: AnswerPage(homework: homework)),
       ),
     );
   }
@@ -121,6 +161,9 @@ class _AppShellState extends State<AppShell> {
 
   void _goToTab(int index) {
     if (index == _index) return;
+    if (index == 2 && ApiConfig.useApi) {
+      LearningStore.instance.refreshHomeworks();
+    }
     setState(() => _index = index);
     _pageController.animateToPage(
       index,

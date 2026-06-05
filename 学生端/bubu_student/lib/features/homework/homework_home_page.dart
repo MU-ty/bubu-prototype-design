@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
+import '../../core/api/api_config.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/tablet_frame.dart';
 import '../../data/learning_store.dart';
-import '../../data/mock_quiz_data.dart';
 import '../../data/models/homework.dart';
 import 'homework_list_page.dart';
 import 'homework_history_page.dart';
@@ -13,7 +13,7 @@ import 'widgets/homework_widgets.dart';
 /// S07/01 作业一级首页（作业 Tab 落地页）。
 ///
 /// 三入口(作业列表/历史作业/错题本) + 今日概览 + 待完成作业 + 订正提醒。
-class HomeworkHomePage extends StatelessWidget {
+class HomeworkHomePage extends StatefulWidget {
   final VoidCallback? onBack;
   final void Function(Homework homework)? onEnterHomework;
   final VoidCallback? onOpenWrongBook;
@@ -25,14 +25,27 @@ class HomeworkHomePage extends StatelessWidget {
     this.onOpenWrongBook,
   });
 
+  @override
+  State<HomeworkHomePage> createState() => _HomeworkHomePageState();
+}
+
+class _HomeworkHomePageState extends State<HomeworkHomePage> {
+  @override
+  void initState() {
+    super.initState();
+    if (ApiConfig.useApi) {
+      LearningStore.instance.refreshHomeworks();
+    }
+  }
+
   void _openList(BuildContext context, HomeworkStatus initial) {
     Navigator.of(context).push(
       bubuPageRoute(
         builder: (_) => TabletFrame(
           child: HomeworkListPage(
             initialTab: initial,
-            onEnterHomework: onEnterHomework,
-            onOpenWrongBook: onOpenWrongBook,
+            onEnterHomework: widget.onEnterHomework,
+            onOpenWrongBook: widget.onOpenWrongBook,
           ),
         ),
       ),
@@ -47,50 +60,61 @@ class HomeworkHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = LearningStore.instance;
-    final todoList = store.homeworksByStatus(HomeworkStatus.todo);
+    return ListenableBuilder(
+      listenable: LearningStore.instance,
+      builder: (context, _) {
+        final store = LearningStore.instance;
+        final todoList = store.homeworksByStatus(HomeworkStatus.todo);
+        final submittedList = store.homeworksByStatus(HomeworkStatus.submitted);
+        final needFixList = store.homeworksByStatus(HomeworkStatus.needFix);
+        final dueSoonCount = todoList.where((item) {
+          final diff = item.deadline.difference(DateTime.now());
+          return !diff.isNegative && diff.inHours <= 24;
+        }).length;
 
-    return ColoredBox(
-      color: AppColors.pageBg,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          AppSpacing.lg,
-          AppSpacing.page,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            BubuEntrance(
-              child: StudentHeaderBar(
-                title: '作业',
-                onBack: onBack,
-                showGradeChip: false,
-              ),
+        return ColoredBox(
+          color: AppColors.pageBg,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.lg,
+              AppSpacing.page,
+              AppSpacing.lg,
             ),
-            const SizedBox(height: AppSpacing.xl),
-            BubuEntrance(
-              delay: AppMotion.stagger,
-              child: _entryCards(context),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Expanded(
-              child: BubuEntrance(
-                delay: const Duration(milliseconds: 120),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _leftPanel(todoList)),
-                    const SizedBox(width: AppSpacing.lg),
-                    SizedBox(width: 296, child: _fixReminder(context)),
-                  ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                BubuEntrance(
+                  child: StudentHeaderBar(
+                    title: '作业',
+                    onBack: widget.onBack,
+                    showGradeChip: false,
+                  ),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xl),
+                BubuEntrance(
+                  delay: AppMotion.stagger,
+                  child: _entryCards(context),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Expanded(
+                  child: BubuEntrance(
+                    delay: const Duration(milliseconds: 120),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _leftPanel(todoList, submittedList.length, needFixList.length, dueSoonCount)),
+                        const SizedBox(width: AppSpacing.lg),
+                        SizedBox(width: 296, child: _fixReminder(context, needFixList.length)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -124,14 +148,14 @@ class HomeworkHomePage extends StatelessWidget {
             color: AppColors.danger,
             title: '错题本',
             subtitle: '收集和练习错题',
-            onTap: onOpenWrongBook,
+            onTap: widget.onOpenWrongBook,
           ),
         ),
       ],
     );
   }
 
-  Widget _leftPanel(List<Homework> todoList) {
+  Widget _leftPanel(List<Homework> todoList, int submittedCount, int needFixCount, int dueSoonCount) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
@@ -147,13 +171,13 @@ class HomeworkHomePage extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
-              _miniStat(Icons.assignment_outlined, AppColors.brand, '待完成', '${MockQuiz.overviewTodo}'),
+              _miniStat(Icons.assignment_outlined, AppColors.brand, '待完成', '${todoList.length}'),
               _statDivider(),
-              _miniStat(Icons.check_circle_outline, AppColors.success, '已提交', '${MockQuiz.overviewSubmitted}'),
+              _miniStat(Icons.check_circle_outline, AppColors.success, '已提交', '$submittedCount'),
               _statDivider(),
-              _miniStat(Icons.edit_outlined, AppColors.danger, '待订正', '${MockQuiz.overviewNeedFix}'),
+              _miniStat(Icons.edit_outlined, AppColors.danger, '待订正', '$needFixCount'),
               _statDivider(),
-              _miniStat(Icons.schedule_rounded, AppColors.warning, '即将截止', '${MockQuiz.overviewDueSoon}'),
+              _miniStat(Icons.schedule_rounded, AppColors.warning, '即将截止', '$dueSoonCount'),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -162,12 +186,19 @@ class HomeworkHomePage extends StatelessWidget {
           const Text('待完成作业', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textBody)),
           const SizedBox(height: AppSpacing.md),
           Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: todoList.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, i) => _todoRow(context, todoList[i]),
-            ),
+            child: todoList.isEmpty
+                ? Center(
+                    child: Text(
+                      ApiConfig.useApi ? '暂无待完成作业' : '暂无待完成作业',
+                      style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.zero,
+                    itemCount: todoList.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                    itemBuilder: (context, i) => _todoRow(context, todoList[i]),
+                  ),
           ),
         ],
       ),
@@ -239,7 +270,7 @@ class HomeworkHomePage extends StatelessWidget {
       color: AppColors.brand,
       borderRadius: BorderRadius.circular(AppRadius.button),
       child: InkWell(
-        onTap: () => onEnterHomework?.call(hw),
+        onTap: () => widget.onEnterHomework?.call(hw),
         borderRadius: BorderRadius.circular(AppRadius.button),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -256,7 +287,7 @@ class HomeworkHomePage extends StatelessWidget {
     );
   }
 
-  Widget _fixReminder(BuildContext context) {
+  Widget _fixReminder(BuildContext context, int needFixCount) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
@@ -282,11 +313,11 @@ class HomeworkHomePage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          const Center(
+          Center(
             child: Text.rich(
               TextSpan(children: [
-                TextSpan(text: '1', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.danger)),
-                TextSpan(text: ' 份作业待订正', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textTitle)),
+                TextSpan(text: '$needFixCount', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.danger)),
+                const TextSpan(text: ' 份作业待订正', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textTitle)),
               ]),
             ),
           ),

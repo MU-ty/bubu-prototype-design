@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
+import '../../core/api/api_config.dart';
+import '../../data/learning_store.dart';
 import '../../data/mock_quiz_data.dart';
 import '../../data/models/question.dart';
 import '../_shared/answer_top_bar.dart';
@@ -62,8 +64,26 @@ class _ClassroomQuizPageState extends State<ClassroomQuizPage> {
             child: const Text('再想想'),
           ),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
+              if (ApiConfig.useApi) {
+                final answers = <String, dynamic>{
+                  'questionCount': widget.questions.length,
+                  'sessionId': widget.sessionId,
+                };
+                final ok = await LearningStore.instance.submitPractice(
+                  widget.sessionId,
+                  answers,
+                );
+                if (!mounted) return;
+                if (!ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('随堂练提交失败')),
+                  );
+                  return;
+                }
+              }
+              if (!mounted) return;
               // 提交后：作答入口缩小为光点 → 学生端悬浮球
               ClassroomOverlay.showDot(
                 context,

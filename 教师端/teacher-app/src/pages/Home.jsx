@@ -35,7 +35,7 @@ export default function Home() {
     <div className="p-6 bg-[#f5f8fc] min-h-full space-y-6">
       <section className="grid grid-cols-3 gap-6">
         <QuickAction
-          to="/editor"
+          to="/editor?new=1"
           variant="blue"
           icon={<FilePlus className="w-8 h-8" />}
           title="新建课件"

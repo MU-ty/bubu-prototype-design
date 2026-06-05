@@ -1,12 +1,14 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Plus, Upload, FileText, Search, RotateCcw, Grid3x3, List,
   Edit3, Eye, Send, Copy, Trash2, CheckCircle2, X,
   ChevronRight, ChevronLeft, CalendarDays
 } from 'lucide-react'
+import { apiEnabled } from '../lib/api.js'
+import { listCoursewares } from '../lib/coursewareApi.js'
 
-const items = [
+const mockItems = [
   { title: '8.2 一元一次不等式', pages: 18, subject: '数学', grade: '初二', className: '3班', textbook: '人教版', lesson: '第1课时', updated: '2026-05-15 14:32', status: '已同步', interact: true, gradient: 'from-blue-100 to-indigo-200' },
   { title: '7.3 平面直角坐标系', pages: 22, subject: '数学', grade: '初二', className: '3班', textbook: '人教版', lesson: '第2课时', updated: '2026-05-14 16:20', status: '已同步', interact: true, gradient: 'from-emerald-100 to-teal-200' },
   { title: '7.2 一次函数的图像', pages: 16, subject: '数学', grade: '初二', className: '3班', textbook: '人教版', lesson: '第1课时', updated: '2026-05-12 10:15', status: '已同步', interact: true, gradient: 'from-amber-100 to-orange-200' },
@@ -16,6 +18,8 @@ const items = [
 ]
 
 export default function Courseware() {
+  const [items, setItems] = useState(mockItems)
+  const [loading, setLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [view, setView] = useState('grid') // grid | list
   const [sortOrder, setSortOrder] = useState('desc')
@@ -27,6 +31,17 @@ export default function Courseware() {
   const [onlyInteractive, setOnlyInteractive] = useState(true)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [selected, setSelected] = useState(new Set())
+
+  useEffect(() => {
+    if (!apiEnabled) return
+    setLoading(true)
+    listCoursewares()
+      .then((res) => {
+        if (res.items?.length) setItems(res.items)
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }, [])
 
   const filtered = useMemo(() => {
     let result = [...items]
@@ -73,7 +88,7 @@ export default function Courseware() {
         <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           {/* 顶部操作按钮 */}
         <div className="flex gap-3">
-          <Link to="/editor" className="btn-primary"><Plus className="w-4 h-4" /> 新建课件</Link>
+          <Link to="/editor?new=1" className="btn-primary"><Plus className="w-4 h-4" /> 新建课件</Link>
           <Link to="/courseware/import" className="btn-ghost"><Upload className="w-4 h-4" /> 导入课件</Link>
           <button className="btn-ghost opacity-70 cursor-not-allowed" title="MVP 阶段不开放模板库">
             <FileText className="w-4 h-4" /> 从模板创建 <span className="text-[10px] text-slate-400">暂不开放</span>
@@ -202,7 +217,7 @@ export default function Courseware() {
                     </div>
                   </div>
                   <div className="border-t border-slate-100 px-2 py-2 flex items-center justify-between text-xs text-slate-500" onClick={e => e.stopPropagation()}>
-                    <CardAction to="/editor" icon={<Edit3 className="w-3 h-3" />} label="编辑" />
+                    <CardAction to={it.id ? `/editor?id=${it.id}` : '/editor?new=1'} icon={<Edit3 className="w-3 h-3" />} label="编辑" />
                     <CardAction icon={<Eye className="w-3 h-3" />} label="预览" />
                     <CardAction icon={<Send className="w-3 h-3" />} label="发送到白板" />
                     <CardAction icon={<Copy className="w-3 h-3" />} label="复制" />
@@ -242,7 +257,7 @@ export default function Courseware() {
                       </td>
                       <td className="py-2 px-3 text-slate-500">{it.updated}</td>
                       <td className="py-2 px-3 text-center text-xs" onClick={e => e.stopPropagation()}>
-                        <Link to="/editor" className="text-brand-600 hover:underline mr-2">编辑</Link>
+                        <Link to={it.id ? `/editor?id=${it.id}` : '/editor?new=1'} className="text-brand-600 hover:underline mr-2">编辑</Link>
                         <button className="text-brand-600 hover:underline mr-2">预览</button>
                         <button className="text-red-500 hover:underline">删除</button>
                       </td>
@@ -258,7 +273,7 @@ export default function Courseware() {
 
         {/* 分页 */}
         <div className="card p-3 flex items-center justify-between text-sm shrink-0">
-          <span className="text-slate-500">共 24 个课件</span>
+          <span className="text-slate-500">{loading ? '加载中…' : `共 ${filtered.length} 个课件`}</span>
           <div className="flex items-center gap-1">
             <PageBtn>1</PageBtn>
             <PageBtn off>2</PageBtn>

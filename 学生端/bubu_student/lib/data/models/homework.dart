@@ -107,6 +107,9 @@ class Homework {
   /// 提交/作答方式描述（列表「提交方式」行，如「手写 / 拍照」「录音 / 录像」）。
   final String submitWays;
 
+  /// 题目数量（列表接口可能不含题目明细）。
+  final int? questionCount;
+
   const Homework({
     required this.id,
     required this.title,
@@ -114,6 +117,7 @@ class Homework {
     required this.status,
     required this.deadline,
     this.questions = const [],
+    this.questionCount,
     this.recordOriented = false,
     this.submittedAt,
     this.score,
@@ -121,5 +125,5 @@ class Homework {
     this.submitWays = '手写 / 拍照',
   });
 
-  int get total => questions.length;
+  int get total => questionCount ?? questions.length;
 }

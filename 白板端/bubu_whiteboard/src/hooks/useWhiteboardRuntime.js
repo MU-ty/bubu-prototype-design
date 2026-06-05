@@ -11,12 +11,25 @@ import {
   runtimeTeacherAccounts,
   voiceActions,
 } from '../data/whiteboardRuntime.js'
-import { whiteboardMockApi } from '../services/whiteboardMockApi.js'
+import { getWhiteboardApi } from '../services/whiteboardApi.js'
+import { whiteboardMockApi as syncMockApi } from '../services/whiteboardMockApi.js'
 
-const initialCourseware = whiteboardMockApi.getCourseware('cw-math-inequality')
-const initialClassroomSession = whiteboardMockApi.getClassroomSession()
-const initialTeacherProfile = whiteboardMockApi.getTeacherProfile(runtimeClassroomSession.teacher.id)
-const initialCloudResources = whiteboardMockApi.listCloudResources({ teacherId: initialTeacherProfile.teacher.id, tab: 'courseware' })
+const whiteboardApi = getWhiteboardApi()
+
+function resolveApi(value) {
+  return value && typeof value.then === 'function' ? value : Promise.resolve(value)
+}
+
+function activeCoursewareId(state) {
+  return state.cloudSpaceState.openedResource?.id
+    ?? state.cloudSpaceState.selectedResourceId
+    ?? 'cw-math-inequality'
+}
+
+const initialCourseware = syncMockApi.getCourseware('cw-math-inequality')
+const initialClassroomSession = syncMockApi.getClassroomSession()
+const initialTeacherProfile = syncMockApi.getTeacherProfile(runtimeClassroomSession.teacher.id)
+const initialCloudResources = syncMockApi.listCloudResources({ teacherId: initialTeacherProfile.teacher.id, tab: 'courseware' })
 const initialStudents = createStudentConnectionStates(runtimeStudents)
 
 const floatingBallStorageKey = 'bubu-whiteboard-live-floating-ball'
@@ -2382,13 +2395,13 @@ export function useWhiteboardRuntime() {
 
   useEffect(() => {
     if (!state.practiceSession) return
-    whiteboardMockApi.restorePracticeSession(state.practiceSession)
+    whiteboardApi.restorePracticeSession(state.practiceSession)
   }, [state.practiceSession?.sessionId, state.practiceSession?.targetCount, state.practiceSession?.phase, state.answerVisibility])
 
   useEffect(() => {
     if (!state.practiceSession || !['waiting', 'explain'].includes(state.practiceStage)) return undefined
     const refreshProgress = () => {
-      const progress = whiteboardMockApi.getPracticeProgress(state.practiceSession.sessionId)
+      const progress = whiteboardApi.getPracticeProgress(state.practiceSession.sessionId)
       dispatch({ type: 'PRACTICE_PROGRESS_RESULT', progress })
     }
     refreshProgress()
@@ -2400,14 +2413,14 @@ export function useWhiteboardRuntime() {
     if (typeof window === 'undefined') return
     const { x, y, edge, collapsed, size } = state.floatingBall
     window.localStorage.setItem(floatingBallStorageKey, JSON.stringify({ x, y, edge, collapsed, size }))
-    whiteboardMockApi.saveUiState({ floatingBall: { x, y, edge, collapsed, size } })
+    whiteboardApi.saveUiState({ floatingBall: { x, y, edge, collapsed, size } })
   }, [state.floatingBall.x, state.floatingBall.y, state.floatingBall.edge, state.floatingBall.collapsed, state.floatingBall.size])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
     const snapshot = serializeRuntimeState(state)
     window.localStorage.setItem(runtimeStorageKey, JSON.stringify(snapshot))
-    whiteboardMockApi.saveUiState({
+    whiteboardApi.saveUiState({
       runtimeSnapshot: {
         pageId: snapshot.pageId,
         practiceStage: snapshot.practiceStage,
@@ -2449,14 +2462,21 @@ export function useWhiteboardRuntime() {
       if (!action) return
       try {
         if (action === 'PUSH_PRACTICE') {
-          dispatch({ type: 'API_BUSY', message: '正在调用 practice/push mock API' })
+          dispatch({ type: 'API_BUSY', message: '正在调用 practice/push API' })
           const targetType = state.confirmation?.payload?.targetType ?? state.selectedTarget.id
-          const session = whiteboardMockApi.pushPractice({
+          resolveApi(whiteboardApi.pushPractice({
             targetType,
             targetStudentIds: targetType === 'selected' ? state.selectedStudentIds : undefined,
-          })
-          const progress = whiteboardMockApi.getPracticeProgress(session.sessionId)
-          dispatch({ type: 'PUSH_PRACTICE_RESULT', session, progress })
+            questions: state.practiceSession?.questions ?? mockPractice.questions,
+          }))
+            .then((session) => {
+              const sessionId = session.sessionId ?? session.data?.sessionId
+              return resolveApi(whiteboardApi.getPracticeProgress(sessionId)).then((progress) => ({ session, progress }))
+            })
+            .then(({ session, progress }) => {
+              dispatch({ type: 'PUSH_PRACTICE_RESULT', session, progress })
+            })
+            .catch(() => dispatch({ type: 'API_BUSY', message: '推送随堂练失败' }))
           return
         }
         if (action === 'SEND_CAPTURE') {
@@ -2465,7 +2485,7 @@ export function useWhiteboardRuntime() {
             return
           }
           dispatch({ type: 'API_BUSY', message: '正在调用 interaction/send_capture mock API' })
-          const result = whiteboardMockApi.sendCapture({
+          const result = whiteboardApi.sendCapture({
             taskId: state.captureTask.taskId,
             pageId: state.captureTask.pageId,
             title: state.captureTask.title,
@@ -2486,9 +2506,10 @@ export function useWhiteboardRuntime() {
         dispatch({ type: 'JUMP_PAGE', pageIndex })
         return
       }
-      dispatch({ type: 'API_BUSY', message: '正在同步课件页码 mock API' })
-      const result = whiteboardMockApi.setCoursewarePage('cw-math-inequality', state.pages[pageIndex]?.id ?? state.pages[0].id)
-      dispatch({ type: 'JUMP_PAGE_RESULT', pageIndex, result })
+      dispatch({ type: 'API_BUSY', message: '正在同步课件页码 API' })
+      resolveApi(whiteboardApi.setCoursewarePage(activeCoursewareId(state), pageIndex + 1))
+        .then((result) => dispatch({ type: 'JUMP_PAGE_RESULT', pageIndex, result }))
+        .catch(() => dispatch({ type: 'JUMP_PAGE', pageIndex }))
     },
     goPage(pageIndex) {
       const nextIndex = Math.max(0, Math.min(pageIndex, state.pages.length - 1))
@@ -2496,9 +2517,10 @@ export function useWhiteboardRuntime() {
         dispatch({ type: 'JUMP_PAGE', pageIndex: nextIndex })
         return
       }
-      dispatch({ type: 'API_BUSY', message: '正在同步课件页码 mock API' })
-      const result = whiteboardMockApi.setCoursewarePage('cw-math-inequality', state.pages[nextIndex]?.id ?? state.pages[0].id)
-      dispatch({ type: 'JUMP_PAGE_RESULT', pageIndex: nextIndex, result })
+      dispatch({ type: 'API_BUSY', message: '正在同步课件页码 API' })
+      resolveApi(whiteboardApi.setCoursewarePage(activeCoursewareId(state), nextIndex + 1))
+        .then((result) => dispatch({ type: 'JUMP_PAGE_RESULT', pageIndex: nextIndex, result }))
+        .catch(() => dispatch({ type: 'JUMP_PAGE', pageIndex: nextIndex }))
     },
     updateLoginField(field, value) {
       dispatch({ type: 'UPDATE_LOGIN_FORM', field, value })
@@ -2510,24 +2532,32 @@ export function useWhiteboardRuntime() {
         dispatch({ type: 'LOGIN_FORM_ERROR' })
         return
       }
-      dispatch({ type: 'API_BUSY', message: '正在用账号密码登录教师账号 mock API' })
-      const result = whiteboardMockApi.loginTeacher({ teacherId, account, password })
-      const connections = whiteboardMockApi.getStudentConnections(result.classInfo.id, 'current')
-      const cloudResources = whiteboardMockApi.listCloudResources({ teacherId: result.teacher.id, tab: state.cloudSpaceState.activeTab, query: state.cloudSpaceState.query })
-      dispatch({ type: 'TEACHER_LOGIN_RESULT', result, connections, cloudResources })
+      dispatch({ type: 'API_BUSY', message: '正在用账号密码登录教师账号' })
+      resolveApi(whiteboardApi.loginTeacher({ teacherId, account, password }))
+        .then((result) => Promise.all([
+          resolveApi(whiteboardApi.getStudentConnections(result.classInfo?.id, 'current')),
+          resolveApi(whiteboardApi.listCloudResources({
+            teacherId: result.teacher?.id ?? teacherId,
+            tab: state.cloudSpaceState.activeTab,
+            query: state.cloudSpaceState.query,
+          })),
+        ]).then(([connections, cloudResources]) => {
+          dispatch({ type: 'TEACHER_LOGIN_RESULT', result, connections, cloudResources })
+        }))
+        .catch(() => dispatch({ type: 'LOGIN_FORM_ERROR' }))
     },
     switchTeacher(teacherId) {
       dispatch({ type: 'API_BUSY', message: '正在切换教师账号 mock API' })
-      const result = whiteboardMockApi.switchTeacher(teacherId)
-      const connections = whiteboardMockApi.getStudentConnections(result.classInfo.id, 'current')
-      const cloudResources = whiteboardMockApi.listCloudResources({ teacherId: result.teacher.id, tab: state.cloudSpaceState.activeTab, query: state.cloudSpaceState.query })
+      const result = whiteboardApi.switchTeacher(teacherId)
+      const connections = whiteboardApi.getStudentConnections(result.classInfo.id, 'current')
+      const cloudResources = whiteboardApi.listCloudResources({ teacherId: result.teacher.id, tab: state.cloudSpaceState.activeTab, query: state.cloudSpaceState.query })
       dispatch({ type: 'TEACHER_SWITCH_RESULT', result, connections, cloudResources })
     },
     addTeacher(teacherId = 'teacher-li') {
       dispatch({ type: 'API_BUSY', message: '正在添加教师账号 mock API' })
-      const result = whiteboardMockApi.addTeacherAccount({ teacherId })
-      const connections = whiteboardMockApi.getStudentConnections(result.classInfo.id, 'current')
-      const cloudResources = whiteboardMockApi.listCloudResources({ teacherId: result.teacher.id, tab: state.cloudSpaceState.activeTab, query: state.cloudSpaceState.query })
+      const result = whiteboardApi.addTeacherAccount({ teacherId })
+      const connections = whiteboardApi.getStudentConnections(result.classInfo.id, 'current')
+      const cloudResources = whiteboardApi.listCloudResources({ teacherId: result.teacher.id, tab: state.cloudSpaceState.activeTab, query: state.cloudSpaceState.query })
       dispatch({ type: 'ADD_TEACHER_RESULT', result, connections, cloudResources })
     },
     logoutTeacher() {
@@ -2535,22 +2565,22 @@ export function useWhiteboardRuntime() {
     },
     refreshHome() {
       dispatch({ type: 'API_BUSY', message: '正在刷新主页课表 mock API' })
-      const result = whiteboardMockApi.getTeacherSchedule(state.homeState.activeTeacherId)
+      const result = whiteboardApi.getTeacherSchedule(state.homeState.activeTeacherId)
       dispatch({ type: 'HOME_REFRESH_RESULT', result })
     },
     simulateConnections(scenario = 'mixed') {
       dispatch({ type: 'API_BUSY', message: '正在刷新学生连接 mock API' })
-      const result = whiteboardMockApi.getStudentConnections(state.homeState.classInfo.id, scenario)
+      const result = whiteboardApi.getStudentConnections(state.homeState.classInfo.id, scenario)
       dispatch({ type: 'STUDENT_CONNECTIONS_RESULT', result })
     },
     remindUnconnected() {
       dispatch({ type: 'API_BUSY', message: '正在提醒未连接学生 mock API' })
-      const result = whiteboardMockApi.remindUnconnected({ students: state.students })
+      const result = whiteboardApi.remindUnconnected({ students: state.students })
       dispatch({ type: 'REMIND_UNCONNECTED_RESULT', result })
     },
     loadReceipts() {
       dispatch({ type: 'API_BUSY', message: '正在读取课堂消息回执 mock API' })
-      const result = whiteboardMockApi.listMessageReceipts({ teacherId: state.homeState.activeTeacherId })
+      const result = whiteboardApi.listMessageReceipts({ teacherId: state.homeState.activeTeacherId })
       dispatch({ type: 'MESSAGE_RECEIPTS_RESULT', result })
     },
     updateCloudQuery(value) {
@@ -2558,7 +2588,7 @@ export function useWhiteboardRuntime() {
     },
     searchCloudResources() {
       dispatch({ type: 'API_BUSY', message: '正在检索教师云空间 mock API' })
-      const result = whiteboardMockApi.listCloudResources({
+      const result = whiteboardApi.listCloudResources({
         teacherId: state.homeState.activeTeacherId,
         tab: state.cloudSpaceState.activeTab,
         query: state.cloudSpaceState.query,
@@ -2567,7 +2597,7 @@ export function useWhiteboardRuntime() {
     },
     changeCloudTab(tab) {
       dispatch({ type: 'API_BUSY', message: '正在切换云空间分类 mock API' })
-      const result = whiteboardMockApi.listCloudResources({
+      const result = whiteboardApi.listCloudResources({
         teacherId: state.homeState.activeTeacherId,
         tab,
         query: state.cloudSpaceState.query,
@@ -2576,7 +2606,7 @@ export function useWhiteboardRuntime() {
     },
     resetCloudSearch() {
       dispatch({ type: 'API_BUSY', message: '正在重置云空间检索 mock API' })
-      const result = whiteboardMockApi.listCloudResources({
+      const result = whiteboardApi.listCloudResources({
         teacherId: state.homeState.activeTeacherId,
         tab: 'courseware',
         query: '',
@@ -2584,26 +2614,28 @@ export function useWhiteboardRuntime() {
       dispatch({ type: 'CLOUD_RESOURCES_RESULT', result, tab: 'courseware', query: '' })
     },
     openCloudResource(resourceId, mode = 'open') {
-      dispatch({ type: 'API_BUSY', message: '正在打开云空间只读资源 mock API' })
-      const result = whiteboardMockApi.openCloudResource({
+      dispatch({ type: 'API_BUSY', message: '正在打开云空间资源' })
+      resolveApi(whiteboardApi.openCloudResource({
         teacherId: state.homeState.activeTeacherId,
         resourceId,
         mode,
-      })
-      dispatch({ type: 'CLOUD_OPEN_RESULT', result, mode })
+      }))
+        .then((result) => dispatch({ type: 'CLOUD_OPEN_RESULT', result, mode }))
+        .catch(() => dispatch({ type: 'API_BUSY', message: '打开云空间资源失败' }))
     },
     presentCloudResource(resourceId) {
-      dispatch({ type: 'API_BUSY', message: '正在放映云空间课件 mock API' })
-      const result = whiteboardMockApi.openCloudResource({
+      dispatch({ type: 'API_BUSY', message: '正在放映云空间课件' })
+      resolveApi(whiteboardApi.openCloudResource({
         teacherId: state.homeState.activeTeacherId,
         resourceId,
         mode: 'present',
-      })
-      dispatch({ type: 'CLOUD_OPEN_RESULT', result, mode: 'present' })
+      }))
+        .then((result) => dispatch({ type: 'CLOUD_OPEN_RESULT', result, mode: 'present' }))
+        .catch(() => dispatch({ type: 'API_BUSY', message: '放映课件失败' }))
     },
     rejectCloudEdit(resourceId) {
       dispatch({ type: 'API_BUSY', message: '正在校验云空间源文件只读策略 mock API' })
-      const result = whiteboardMockApi.rejectCloudSourceEdit({
+      const result = whiteboardApi.rejectCloudSourceEdit({
         teacherId: state.homeState.activeTeacherId,
         resourceId,
       })
@@ -2617,7 +2649,7 @@ export function useWhiteboardRuntime() {
         ? state.cloudSpaceState.openedResource
         : state.cloudSpaceState.resources.find((item) => item.id === targetResourceId)
       dispatch({ type: 'API_BUSY', message: '正在另存批注副本到教师云空间 mock API' })
-      const result = whiteboardMockApi.saveCloudAnnotationCopy({
+      const result = whiteboardApi.saveCloudAnnotationCopy({
         teacherId: state.homeState.activeTeacherId,
         resourceId: targetResourceId,
         pageId: currentPage.id,
@@ -2648,12 +2680,12 @@ export function useWhiteboardRuntime() {
     },
     reviewStudent(studentId, review) {
       dispatch({ type: 'API_BUSY', message: '正在提交快速批阅 mock API' })
-      const result = whiteboardMockApi.reviewStudent(state.practiceSession?.sessionId ?? 'practice-live-001', studentId, review)
+      const result = whiteboardApi.reviewStudent(state.practiceSession?.sessionId ?? 'practice-live-001', studentId, review)
       dispatch({ type: 'REVIEW_STUDENT', studentId, review, result })
     },
     startExplain() {
       dispatch({ type: 'API_BUSY', message: '正在切换讲解阶段 mock API' })
-      const result = whiteboardMockApi.setPracticePhase(state.practiceSession?.sessionId ?? 'practice-live-001', 'explaining')
+      const result = whiteboardApi.setPracticePhase(state.practiceSession?.sessionId ?? 'practice-live-001', 'explaining')
       dispatch({ type: 'START_EXPLAIN' })
       if (result.backgroundGradingContinues) {
         dispatch({ type: 'API_BUSY', message: '讲解已提前开始，后台继续批阅未完成学生' })
@@ -2662,14 +2694,14 @@ export function useWhiteboardRuntime() {
     returnNextPage() {
       dispatch({ type: 'API_BUSY', message: '正在结束讲解并返回课件 mock API' })
       const sessionId = state.practiceSession?.sessionId ?? 'practice-live-001'
-      const result = whiteboardMockApi.finishExplaining(sessionId)
+      const result = whiteboardApi.finishExplaining(sessionId)
       dispatch({ type: 'RETURN_NEXT_PAGE_RESULT', result, sessionId })
     },
     voiceCommand(commandId) {
       const command = voiceActions.find((item) => item.id === commandId)
       if (!command) return
       dispatch({ type: 'API_BUSY', message: '正在解析语音命令 mock API' })
-      const parsed = whiteboardMockApi.parseVoiceCommand(command.phrase)
+      const parsed = whiteboardApi.parseVoiceCommand(command.phrase)
       dispatch({ type: 'VOICE_COMMAND', commandId: parsed.id ?? commandId, parsedCommand: parsed, parsedLabel: parsed.label })
     },
   }), [state])
@@ -2677,7 +2709,7 @@ export function useWhiteboardRuntime() {
   return useMemo(() => ({
     state,
     dispatch,
-    api: whiteboardMockApi,
+    api: whiteboardApi,
     actions,
     currentPage: state.pages[state.pageIndex],
     pageLabel: `${state.pageIndex + 1} / ${state.pages.length}`,

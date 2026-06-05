@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, Search, HelpCircle } from 'lucide-react'
+import { Bell, ChevronDown, Search, HelpCircle, LogOut } from 'lucide-react'
+import { useAuth } from '../context/AuthContext.jsx'
 
 const titleMap = {
   '/home': { code: 'T01', name: '教师工作台首页' },
@@ -21,9 +22,20 @@ const titleMap = {
 export default function TopBar() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { user, logout, apiEnabled } = useAuth()
   const info = titleMap[location.pathname] || { code: '', name: '' }
   const isHome = location.pathname === '/home'
   const showContextFilters = isHome || location.pathname === '/courseware'
+  const displayName = user?.name || '张老师'
+  const avatarText = displayName.slice(0, 1)
+  const schoolName = user?.school || '光明中学'
+  const className = user?.classes?.[0]?.name || '五 (3) 班'
+  const subject = user?.classes?.[0]?.subject || '数学'
+
+  const handleLogout = () => {
+    logout()
+    if (apiEnabled) navigate('/login')
+  }
 
   return (
     <header className="h-16 bg-white border-b border-slate-100 flex items-center px-6 shrink-0 relative">
@@ -36,7 +48,7 @@ export default function TopBar() {
 
       {showContextFilters && (
         <div className="ml-10 flex items-center gap-4">
-          {['光明中学', '初二（3）班', '数学'].map(item => (
+          {[schoolName, className, subject].map(item => (
             <button
               key={item}
               className="h-9 min-w-[104px] px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 flex items-center justify-between gap-3"
@@ -68,11 +80,21 @@ export default function TopBar() {
         </button>
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/home')}>
           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-300 to-pink-400 flex items-center justify-center text-white text-sm font-semibold">
-            张
+            {avatarText}
           </div>
-          <span className="text-sm text-slate-700">张老师</span>
+          <span className="text-sm text-slate-700">{displayName}</span>
           <ChevronDown className="w-4 h-4 text-slate-400" />
         </div>
+        {apiEnabled && (
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500"
+            title="退出登录"
+          >
+            <LogOut className="w-[18px] h-[18px]" />
+          </button>
+        )}
       </div>
     </header>
   )

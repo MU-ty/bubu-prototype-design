@@ -112,6 +112,7 @@ class QuestionOption {
 /// 一道题目。
 class Question {
   final String id;
+  final int? number; // 题号（API 作业详情）
   final QuestionType type;
   final String stem; // 题干
   final List<QuestionOption> options; // 选择题选项
@@ -130,6 +131,7 @@ class Question {
 
   const Question({
     required this.id,
+    this.number,
     required this.type,
     required this.stem,
     this.options = const [],
