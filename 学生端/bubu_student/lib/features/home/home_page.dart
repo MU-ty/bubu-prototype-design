@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/tokens.dart';
 import '../../core/widgets/motion.dart';
+import '../../core/widgets/tablet_frame.dart';
 import '../../data/mock_data.dart';
 import '../textbook/textbook_shelf_page.dart';
 import 'widgets/current_class_card.dart';
@@ -20,8 +21,18 @@ import 'widgets/user_header.dart';
 class HomePage extends StatelessWidget {
   final VoidCallback? onTextbookTap;
   final VoidCallback? onCoursewareTap;
+  final VoidCallback? onHomeworkTap;
+  final VoidCallback? onWrongBookTap;
+  final VoidCallback? onNotesTap;
 
-  const HomePage({super.key, this.onTextbookTap, this.onCoursewareTap});
+  const HomePage({
+    super.key,
+    this.onTextbookTap,
+    this.onCoursewareTap,
+    this.onHomeworkTap,
+    this.onWrongBookTap,
+    this.onNotesTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -53,25 +64,42 @@ class HomePage extends StatelessWidget {
               child: HomeShortcutGrid(
                 shortcuts: MockData.shortcuts,
                 onTap: (shortcut) {
-                  if (shortcut.title == '电子课本') {
-                    if (onTextbookTap != null) {
-                      onTextbookTap!();
-                    } else {
-                      Navigator.of(context).push(
-                        bubuPageRoute(
-                          builder: (_) => const TextbookShelfPage(),
+                  switch (shortcut.title) {
+                    case '电子课本':
+                      if (onTextbookTap != null) {
+                        onTextbookTap!();
+                      } else {
+                        Navigator.of(context).push(
+                          bubuPageRoute(
+                            builder: (_) =>
+                                const TabletFrame(child: TextbookShelfPage()),
+                          ),
+                        );
+                      }
+                    case '课件查看':
+                      onCoursewareTap?.call();
+                    case '作业':
+                      onHomeworkTap?.call();
+                    case '错题本':
+                      onWrongBookTap?.call();
+                    case '课堂笔记':
+                      if (onNotesTap != null) {
+                        onNotesTap!();
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${shortcut.title} 功能即将上线'),
+                            duration: const Duration(seconds: 1),
+                          ),
+                        );
+                      }
+                    default:
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('${shortcut.title} 功能即将上线'),
+                          duration: const Duration(seconds: 1),
                         ),
                       );
-                    }
-                  } else if (shortcut.title == '课件查看') {
-                    onCoursewareTap?.call();
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${shortcut.title} 功能即将上线'),
-                        duration: const Duration(seconds: 1),
-                      ),
-                    );
                   }
                 },
               ),

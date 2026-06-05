@@ -1,91 +1,65 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronsRight,
+  Copy,
   Ellipsis,
   Grid2X2,
   GripVertical,
   Maximize2,
+  Pencil,
   Plus,
-  Presentation,
   RotateCcw,
 } from 'lucide-react'
 
-// 条形组件 = 白板端教学工具栏（视觉风格保持不变，仅功能/图标/顺序按需求调整）
 export const iconOptions = [
-  { value: 'account', label: '账号' },
-  { value: 'home', label: '主页' },
-  { value: 'cloud', label: '云空间' },
-  { value: 'book', label: '电子课本' },
-  { value: 'classroom', label: '课堂控制' },
-  { value: 'board', label: '白板' },
-  { value: 'grid', label: '分屏' },
+  { value: 'home', label: '打开课件' },
+  { value: 'folder', label: '上一页' },
+  { value: 'material', label: '下一页' },
+  { value: 'classroom', label: '全屏' },
+  { value: 'property', label: '属性' },
+  { value: 'component', label: '组件' },
+  { value: 'copy', label: '复制' },
+  { value: 'grid', label: '网格' },
+  { value: 'pencil', label: '画笔' },
   { value: 'more', label: '更多' },
-  { value: 'download', label: '下课' },
+  { value: 'download', label: '下载' },
 ]
 
 export const defaultFloatingActions = [
-  { id: 'account', label: '账号', icon: 'account', variant: 'labeled' },
-  { id: 'home', label: '主页', icon: 'home', variant: 'labeled' },
-  { id: 'cloud', label: '云空间', icon: 'cloud', variant: 'labeled' },
-  { id: 'textbook', label: '电子课本', icon: 'book', variant: 'labeled' },
-  { id: 'classroom', label: '课堂控制', icon: 'classroom', variant: 'labeled' },
-  { id: 'whiteboard', label: '白板', icon: 'board', variant: 'icon' },
-  { id: 'split', label: '分屏', icon: 'grid', variant: 'icon' },
+  { id: 'open-cloud', label: '打开课件', icon: 'home', variant: 'labeled' },
+  { id: 'prev-page', label: '上一页', icon: 'folder', variant: 'labeled' },
+  { id: 'next-page', label: '下一页', icon: 'material', variant: 'labeled' },
+  { id: 'fullscreen', label: '全屏', icon: 'classroom', variant: 'labeled' },
+  { id: 'annotation', label: '批注', icon: 'property', variant: 'labeled' },
+  { id: 'laser', label: '激光笔', icon: 'component', variant: 'labeled' },
+  { id: 'magnifier', label: '放大镜', icon: 'copy', variant: 'icon' },
+  { id: 'thumbnails', label: '缩略图', icon: 'grid', variant: 'icon' },
+  { id: 'draw', label: '画笔', icon: 'pencil', variant: 'icon' },
   { id: 'more', label: '更多', icon: 'more', variant: 'icon' },
-  { id: 'endclass', label: '下课', icon: 'download', variant: 'pill' },
+  { id: 'sync', label: '云端同步', icon: 'download', variant: 'pill' },
 ]
 
 const outlineIconMap = {
-  board: Presentation,
+  copy: Copy,
   grid: Grid2X2,
+  pencil: Pencil,
   more: Ellipsis,
   plus: Plus,
   reset: RotateCcw,
 }
 
-function darken(hex) {
-  try {
-    const n = parseInt(String(hex).slice(1), 16)
-    const r = Math.max(0, ((n >> 16) & 255) - 46)
-    const g = Math.max(0, ((n >> 8) & 255) - 46)
-    const b = Math.max(0, (n & 255) - 46)
-    return `rgb(${r}, ${g}, ${b})`
-  } catch {
-    return hex
-  }
-}
-
-function ColorIcon({ item }) {
-  const name = item?.icon
-
-  if (name === 'account') {
-    const av = item.avatar
-    return (
-      <span
-        className={`color-icon account-avatar${av ? '' : ' is-empty'}`}
-        aria-hidden="true"
-        style={av ? { background: `linear-gradient(160deg, ${av.color}, ${darken(av.color)})` } : undefined}
-      >
-        <span className="account-avatar__txt">{av ? av.initials : '登录'}</span>
-      </span>
-    )
-  }
-
+function ColorIcon({ name }) {
   if (name === 'home') {
     return <span className="color-icon home-icon" aria-hidden="true" />
   }
 
-  if (name === 'cloud') {
-    return (
-      <span className="color-icon cloud-icon" aria-hidden="true">
-        <span />
-      </span>
-    )
+  if (name === 'folder') {
+    return <span className="color-icon folder-icon" aria-hidden="true" />
   }
 
-  if (name === 'book') {
+  if (name === 'material') {
     return (
-      <span className="color-icon book-icon" aria-hidden="true">
+      <span className="color-icon material-icon" aria-hidden="true">
         <span />
       </span>
     )
@@ -94,6 +68,22 @@ function ColorIcon({ item }) {
   if (name === 'classroom') {
     return (
       <span className="color-icon class-icon" aria-hidden="true">
+        <span />
+      </span>
+    )
+  }
+
+  if (name === 'property') {
+    return (
+      <span className="color-icon property-icon" aria-hidden="true">
+        <span />
+      </span>
+    )
+  }
+
+  if (name === 'component') {
+    return (
+      <span className="color-icon component-icon" aria-hidden="true">
         <span />
       </span>
     )
@@ -519,7 +509,7 @@ export function FloatingStrip({
                     ) : (
                       <>
                         <span className="icon-shell">
-                          <ColorIcon item={item} />
+                          <ColorIcon name={item.icon} />
                         </span>
                         {item.variant === 'labeled' && (
                           <span className="strip-label">{item.label}</span>

@@ -31,11 +31,6 @@ class _TextbookShelfPageState extends State<TextbookShelfPage> {
   List<TextbookResource> get _visibleTextbooks =>
       TextbookCatalog.getFiltered(subject: _selectedSubject);
 
-  TextbookResource get _recentTextbook => TextbookCatalog.grade5Up.firstWhere(
-    (item) => item.id == TextbookCatalog.recentReading.textbookId,
-    orElse: () => TextbookCatalog.grade5Up.first,
-  );
-
   void _openReader(TextbookResource textbook) {
     Navigator.of(context).push(
       bubuPageRoute(
@@ -77,7 +72,6 @@ class _TextbookShelfPageState extends State<TextbookShelfPage> {
                 ),
               ),
             ),
-            _buildRecentReadingBar(),
           ],
         ),
       ),
@@ -314,7 +308,7 @@ class _TextbookShelfPageState extends State<TextbookShelfPage> {
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
-            '已接入 ${TextbookCatalog.grade5Up.length} 本真实教材',
+            '五年级上册 · 共 ${TextbookCatalog.grade5Up.length} 本教材',
             style: const TextStyle(
               fontSize: 12,
               color: AppColors.brand,
@@ -424,95 +418,6 @@ class _TextbookShelfPageState extends State<TextbookShelfPage> {
     );
   }
 
-  Widget _buildRecentReadingBar() {
-    final progress = TextbookCatalog.recentReading;
-    final textbook = _recentTextbook;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.page,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.brandSurface,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.access_time_rounded,
-                  size: 18,
-                  color: AppColors.brand,
-                ),
-                SizedBox(width: 6),
-                Text(
-                  '最近阅读',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.brand,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          _CoverThumb(textbook: textbook, color: _subjectColor(textbook)),
-          const SizedBox(width: 12),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${textbook.subject}  ${textbook.grade}年级${textbook.semester} · 第${progress.currentPage}页',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textTitle,
-                ),
-              ),
-              const SizedBox(height: 3),
-              const Text(
-                '上次阅读：今天 09:30',
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-            ],
-          ),
-          const Spacer(),
-          SizedBox(
-            width: 180,
-            child: LinearProgressIndicator(
-              value: progress.percent.clamp(0, 1),
-              backgroundColor: AppColors.border,
-              valueColor: const AlwaysStoppedAnimation(AppColors.brand),
-              borderRadius: BorderRadius.circular(999),
-              minHeight: 5,
-            ),
-          ),
-          const SizedBox(width: 18),
-          FilledButton(
-            onPressed: () => _openReader(textbook),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            child: const Text('继续阅读  >'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Color _subjectColor(TextbookResource textbook) {
     return Color(TextbookCatalog.subjectColors[textbook.subject] ?? 0xFF2C6BFF);
   }
@@ -531,10 +436,10 @@ class _TextbookCoverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasProgress = textbook.id == TextbookCatalog.recentReading.textbookId;
-    final progressText = hasProgress
-        ? '最近阅读  第${TextbookCatalog.recentReading.currentPage}页'
-        : '已导入  ${textbook.pageCountLabel}';
+    final imported = textbook.importStatus == ImportStatus.imported;
+    final progressText = imported
+        ? (textbook.pageCount > 0 ? '已接入  ${textbook.pageCountLabel}' : '封面就绪')
+        : '封面待补  ·  全册${textbook.pageCount}页';
 
     return BubuPressable(
       onTap: onTap,
@@ -578,20 +483,10 @@ class _TextbookCoverCard extends StatelessWidget {
             progressText,
             style: TextStyle(
               fontSize: 12,
-              color: hasProgress ? AppColors.success : AppColors.textMuted,
-              fontWeight: hasProgress ? FontWeight.w500 : FontWeight.w400,
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w400,
             ),
           ),
-          if (hasProgress) ...[
-            const SizedBox(height: 4),
-            LinearProgressIndicator(
-              value: TextbookCatalog.recentReading.percent.clamp(0, 1),
-              backgroundColor: AppColors.border,
-              valueColor: const AlwaysStoppedAnimation(AppColors.brand),
-              borderRadius: BorderRadius.circular(3),
-              minHeight: 4,
-            ),
-          ],
         ],
       ),
     );
@@ -604,9 +499,16 @@ class _TextbookCoverCard extends StatelessWidget {
         assetPath,
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
+        // 兜底：即使个别封面缺失也不暴露红色 "Unable to load asset"。
+        errorBuilder: (_, _, _) => _coverPlaceholder(),
       );
     }
 
+    return _coverPlaceholder();
+  }
+
+  /// 无封面（或加载失败）时的优雅占位：学科色块 + 图标 + 学科册别 + 待补标记。
+  Widget _coverPlaceholder() {
     return Container(
       color: color,
       alignment: Alignment.center,
@@ -615,7 +517,7 @@ class _TextbookCoverCard extends StatelessWidget {
         children: [
           Icon(
             Icons.menu_book_rounded,
-            size: 40,
+            size: 38,
             color: Colors.white.withValues(alpha: 0.9),
           ),
           const SizedBox(height: 8),
@@ -627,33 +529,32 @@ class _TextbookCoverCard extends StatelessWidget {
               color: Colors.white,
             ),
           ),
+          const SizedBox(height: 2),
+          Text(
+            '${textbook.grade}年级${textbook.semester}',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text(
+              '封面待补',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _CoverThumb extends StatelessWidget {
-  final TextbookResource textbook;
-  final Color color;
-
-  const _CoverThumb({required this.textbook, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final assetPath = textbook.coverAssetPath;
-    return Container(
-      width: 36,
-      height: 48,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: assetPath == null
-          ? Icon(Icons.menu_book, size: 20, color: color)
-          : Image.asset(assetPath, fit: BoxFit.contain),
     );
   }
 }

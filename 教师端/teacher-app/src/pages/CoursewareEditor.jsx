@@ -2,15 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatSize, pickAndParse, readImportedDeck } from '../lib/importEngine'
 import PptxSlideRenderer from '../lib/pptxRender/PptxSlideRenderer.jsx'
-import ChapterTree, { inChapter } from '../components/ChapterTree.jsx'
-import { chapterTree, questions as bankQuestions, diffStyle, TEXTBOOK } from '../data/questionBank.js'
 import {
   BookOpen, Minus, Square, X, Undo2, Redo2, Play, Send, Plus,
   Type, Image as ImageIcon, Shapes, Sigma, BarChart3, Table, Sparkles, Music,
   Video, GitBranch, MoreHorizontal, CheckCircle2, Cloud, Maximize2, FileText,
   GripVertical, Clock3, Layers3, FlaskConical, CircleDot,
   Shuffle, Trash2, Copy, MousePointer2, Ruler, Loader2,
-  DraftingCompass, Calculator, Move, PanelRight, Save, Database, Search, Check, Settings
+  DraftingCompass, Calculator, Move, PanelRight, Save
 } from 'lucide-react'
 
 const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -135,64 +133,7 @@ const layerDefaults = {
   formula: { x: 78, y: 302, w: 260 },
   question: { x: 56, y: 286, w: 640 },
   interaction: { x: 360, y: 326, w: 340, h: 86 },
-  quizQuestion: { x: 84, y: 252, w: 468, h: 156 },
-  quizPushButton: { x: 586, y: 308, w: 118, h: 48 },
   mind: { x: 262, y: 82, w: 260 }
-}
-
-const quizTypes = ['选择题', '主观题']
-
-const makeQuizQuestionDraft = (seed = {}) => ({
-  id: seed.id || uid('quiz-question'),
-  source: '',
-  questionType: seed.questionType || '选择题',
-  text: seed.text || '点击右上角“配置题目”录入随堂练题目。',
-  imageUrl: seed.imageUrl || '',
-  imageName: seed.imageName || '',
-  options: seed.options || ['A. x > 2', 'B. x = 2', 'C. x < 2', 'D. 无法判断'],
-  answer: seed.answer || 'A',
-  analysis: seed.analysis || '',
-  score: seed.score || 5,
-  countdown: seed.countdown || 60,
-  bankQuestionId: seed.bankQuestionId || null
-})
-
-const makeQuestionDraftFromBank = (question) => {
-  const isChoice = ['选择题', '判断题'].includes(question.type)
-  return makeQuizQuestionDraft({
-    questionType: isChoice ? '选择题' : '主观题',
-    text: [question.stem, ...(question.lines || [])].filter(Boolean).join('\n'),
-    options: isChoice ? inferQuestionOptions(question) : [],
-    answer: isChoice ? 'A' : '',
-    analysis: '',
-    score: question.score || 5,
-    countdown: Math.max(45, Number(question.minutes || 1) * 30),
-    bankQuestionId: question.id
-  })
-}
-
-function inferQuestionOptions(question) {
-  const stem = question.stem || ''
-  const optionMatches = stem.match(/[A-D]\.\s*[^A-D]+/g)
-  if (optionMatches?.length) return optionMatches.map((item) => item.trim())
-  if (question.type === '判断题') return ['A. 正确', 'B. 错误']
-  return ['A. 选项一', 'B. 选项二', 'C. 选项三', 'D. 选项四']
-}
-
-function isQuizLayer(layer) {
-  return layer?.kind === 'quizQuestionBox' || layer?.kind === 'quizPushButton'
-}
-
-function layerMatchesBind(layer, type) {
-  if (!layer) return false
-  if (type === 'quiz') return isQuizLayer(layer) || (layer.kind === 'interaction' && layer.type === 'quiz')
-  return layer.kind === 'interaction' && layer.type === type
-}
-
-function getLayerQuizQuestion(layer) {
-  return layer?.question || makeQuizQuestionDraft({
-    text: layer?.body || '点击“配置题目”录入随堂练题目。'
-  })
 }
 
 const initialSlides = [
@@ -268,33 +209,17 @@ const initialSlides = [
     bind: { type: 'quiz', label: '随堂练' },
     layers: [
       {
-        id: 'layer-quiz-existing-box',
-        kind: 'quizQuestionBox',
-        quizId: 'quiz-existing',
-        question: makeQuizQuestionDraft({
-          questionType: '选择题',
-          text: '解不等式 -3x < 6，得到 x > -2。这个结论是否正确？请说明判断依据。',
-          options: ['A. 正确', 'B. 错误'],
-          answer: 'A',
-          countdown: 60
-        }),
-        x: 74,
-        y: 266,
-        w: 486,
-        h: 146
-      },
-      {
-        id: 'layer-quiz-existing-push',
-        kind: 'quizPushButton',
-        quizId: 'quiz-existing',
-        label: '推送',
-        x: 594,
-        y: 314,
-        w: 118,
-        h: 48
+        id: 'layer-quiz-existing',
+        kind: 'interaction',
+        type: 'quiz',
+        title: '第 5 页互动：随堂练已绑定',
+        body: '题目下发到学生端，提交后白板显示进度、选项分布和正确率。',
+        x: 56,
+        y: 292,
+        w: 640
       }
     ],
-    caption: '本页已放置随堂练题框和推送按钮。题目只能从“配置题目”弹窗修改，授课预览时点击推送进入批阅与讲评流程。'
+    caption: '本页绑定随堂练。授课端翻到本页时，学生端自动收到同一互动。'
   },
   {
     id: 'slide-axis',
@@ -426,25 +351,6 @@ const resourceRows = [
   { title: '技能包：追问不等号方向', author: 'AI 学伴', uses: 21, related: '课堂提问', preview: '三层追问：现象、依据、反例验证。' }
 ]
 
-const bankScenes = ['全部', '作业', '课后练习', '单元测']
-const bankTypes = ['全部', '选择题', '填空题', '判断题', '计算题', '解答题']
-const bankDiffs = ['全部', '容易', '适中', '困难']
-const bankSources = ['全部来源', '校本题库', '近三年', '本学期']
-
-function bankMatchesSource(question, source) {
-  if (source === '校本题库') return question.source.includes('校本')
-  if (source === '本学期') return question.source.includes('本学期') || question.source.includes('2024-2025')
-  if (source === '近三年') return /2023|2024|2025|真题|期中|期末|单元测/.test(question.source)
-  return true
-}
-
-function bankMatchesScene(question, scene) {
-  if (scene === '作业') return true
-  if (scene === '课后练习') return question.diff !== '困难'
-  if (scene === '单元测') return question.source.includes('单元测') || question.source.includes('期中') || question.source.includes('期末') || question.diff !== '容易'
-  return true
-}
-
 export default function CoursewareEditor() {
   const bootRef = useRef(null)
   if (!bootRef.current) bootRef.current = bootEditor()
@@ -463,14 +369,12 @@ export default function CoursewareEditor() {
   const [editingPptxElementId, setEditingPptxElementId] = useState(null)
   const [interactionConfigs, setInteractionConfigs] = useState(makeInitialConfig)
   const [configDialog, setConfigDialog] = useState(null)
-  const [quizConfigDialog, setQuizConfigDialog] = useState(null)
   const [thumbnailDropId, setThumbnailDropId] = useState(null)
   const [saveState, setSaveState] = useState('已保存')
   const [toast, setToast] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewIndex, setPreviewIndex] = useState(0)
   const [previewAudience, setPreviewAudience] = useState('board')
-  const [previewQuizSession, setPreviewQuizSession] = useState(null)
   const [importProgress, setImportProgress] = useState(null)
   const canvasRef = useRef(null)
   const interactionDragRef = useRef(null)
@@ -482,21 +386,10 @@ export default function CoursewareEditor() {
   const activeSlide = slides[activeIndex] || slides[0]
   const safePreviewIndex = Math.min(Math.max(previewIndex, 0), Math.max(0, slides.length - 1))
   const previewSlide = slides[safePreviewIndex] || activeSlide
-  const previewQuizQuestionLayer = (previewSlide?.layers || []).find((layer) => (
-    layer.kind === 'quizQuestionBox' &&
-    (!previewQuizSession?.quizId || previewQuizSession.slideId !== previewSlide?.id || layer.quizId === previewQuizSession.quizId)
-  ))
-  const previewQuizPushLayer = (previewSlide?.layers || []).find((layer) => (
-    layer.kind === 'quizPushButton' && (!previewQuizQuestionLayer || layer.quizId === previewQuizQuestionLayer.quizId)
-  ))
-  const isInlineQuizPreview = Boolean(previewQuizQuestionLayer && previewQuizPushLayer)
-  const isQuizPracticePreview = previewSlide?.kind === 'quizPractice'
-  const isQuizPreview = isQuizPracticePreview || isInlineQuizPreview
+  const isQuizPreview = previewSlide?.kind === 'quizPractice'
   const selectedLayer = activeSlide?.layers?.find((layer) => layer.id === selectedLayerId)
   const configSlide = configDialog ? slides.find((slide) => slide.id === configDialog.slideId) : null
   const configLayer = configSlide?.layers?.find((layer) => layer.id === configDialog.layerId)
-  const quizConfigSlide = quizConfigDialog ? slides.find((slide) => slide.id === quizConfigDialog.slideId) : null
-  const quizConfigLayer = quizConfigSlide?.layers?.find((layer) => layer.id === quizConfigDialog.layerId)
 
   const stats = useMemo(() => {
     const minutes = slides.reduce((sum, slide) => sum + Number(slide.time || 0), 0)
@@ -631,35 +524,6 @@ export default function CoursewareEditor() {
     }
   }
 
-  const makeQuizControlLayers = (point = {}) => {
-    const quizId = uid('quiz')
-    const questionDefault = layerDefaults.quizQuestion
-    const pushDefault = layerDefaults.quizPushButton
-    const x = Math.max(8, Math.min(point.x ?? questionDefault.x, 660))
-    const y = Math.max(8, Math.min(point.y ?? questionDefault.y, 350))
-    const questionLayer = {
-      id: uid('layer-quiz-question'),
-      kind: 'quizQuestionBox',
-      quizId,
-      question: makeQuizQuestionDraft(),
-      x,
-      y,
-      w: point.w ?? questionDefault.w,
-      h: point.h ?? questionDefault.h
-    }
-    const pushLayer = {
-      id: uid('layer-quiz-push'),
-      kind: 'quizPushButton',
-      quizId,
-      label: '推送',
-      x: Math.max(8, Math.min(x + questionLayer.w + 26, 660)),
-      y: Math.max(8, Math.min(y + 46, 350)),
-      w: pushDefault.w,
-      h: pushDefault.h
-    }
-    return [questionLayer, pushLayer]
-  }
-
   const makeQuizPracticeSlide = (source = '互动模块设置') => ({
     name: '随堂练习',
     time: 5,
@@ -715,42 +579,30 @@ export default function CoursewareEditor() {
   }
 
   const addInteractionAsPage = (type, afterSlideId = activeSlideId) => {
-    if (type === 'quiz') {
-      addInteractionToSlide(type, afterSlideId)
-      return
-    }
     insertSlideAfterCurrent(makeInteractionSlide(type), `${INTERACTIONS[type]?.label || '互动'} 已新建为互动页`, afterSlideId)
   }
 
-  const addInteractionToSlide = (type, slideId = activeSlideId, point) => {
+  const addInteractionToCurrentPage = (type, point) => {
+    if (type === 'quiz') {
+      addInteractionAsPage(type)
+      return
+    }
     const detail = INTERACTIONS[type] || INTERACTIONS.quiz
-    const newLayers = type === 'quiz'
-      ? makeQuizControlLayers(point)
-      : [makeInteractionLayer(type, point)]
-    commitSlides((prev) => prev.map((slide) => {
-      if (slide.id !== slideId) return slide
+    const layer = makeInteractionLayer(type, point)
+    replaceActiveSlide((slide) => {
       const binds = slide.binds || []
       const hasSameBind = slide.bind?.type === type || binds.some((bind) => bind.type === type)
       return {
         ...slide,
-        layers: [...(slide.layers || []), ...newLayers],
+        layers: [...(slide.layers || []), layer],
         binds: hasSameBind ? binds : [...binds, { type, label: detail.label }]
       }
-    }))
-    setActiveSlideId(slideId)
-    setSelectedLayerId(newLayers[0].id)
+    })
+    setSelectedLayerId(layer.id)
     setSelectedPptxElementId(null)
     setEditingPptxElementId(null)
-    if (type === 'quiz') {
-      showToast('随堂练题框和推送按钮已加入当前页')
-      return
-    }
     setConfigTab('basic')
     showToast(`${detail.label} 已插入当前页`)
-  }
-
-  const addInteractionToCurrentPage = (type, point) => {
-    addInteractionToSlide(type, activeSlideId, point)
   }
 
   const insertMediaLayer = async (mediaType) => {
@@ -1035,31 +887,14 @@ export default function CoursewareEditor() {
     setConfigDialog({ type: layer.type, layerId: layer.id, slideId })
   }
 
-  const openLayerConfig = (layer, slideId = activeSlideId) => {
-    if (!layer) return
-    if (layer.kind === 'quizQuestionBox') {
-      setSelectedLayerId(layer.id)
-      setSelectedPptxElementId(null)
-      setEditingPptxElementId(null)
-      setQuizConfigDialog({ slideId, layerId: layer.id })
-      return
-    }
-    openInteractionConfig(layer, slideId)
-  }
-
   const deleteSelectedLayer = () => {
     if (!selectedLayerId) return
     replaceActiveSlide((slide) => {
-      const deleting = (slide.layers || []).find((layer) => layer.id === selectedLayerId)
-      const nextLayers = (slide.layers || []).filter((layer) => (
-        isQuizLayer(deleting)
-          ? layer.quizId !== deleting.quizId
-          : layer.id !== selectedLayerId
-      ))
+      const nextLayers = (slide.layers || []).filter((layer) => layer.id !== selectedLayerId)
       const nextBinds = (slide.binds || []).filter((bind) => (
-        nextLayers.some((layer) => layerMatchesBind(layer, bind.type))
+        nextLayers.some((layer) => layer.kind === 'interaction' && layer.type === bind.type)
       ))
-      const keepPrimaryBind = !slide.bind || nextLayers.some((layer) => layerMatchesBind(layer, slide.bind.type))
+      const keepPrimaryBind = !slide.bind || nextLayers.some((layer) => layer.kind === 'interaction' && layer.type === slide.bind.type)
       return { ...slide, layers: nextLayers, binds: nextBinds, bind: keepPrimaryBind ? slide.bind : undefined }
     })
     setSelectedLayerId(null)
@@ -1068,23 +903,6 @@ export default function CoursewareEditor() {
 
   const copySelectedLayer = () => {
     if (!selectedLayer) return
-    if (isQuizLayer(selectedLayer)) {
-      const sourceLayers = (activeSlide.layers || []).filter((layer) => layer.quizId === selectedLayer.quizId)
-      const nextQuizId = uid('quiz')
-      const copies = sourceLayers.map((layer) => ({
-        ...layer,
-        id: uid(layer.kind === 'quizPushButton' ? 'layer-quiz-push' : 'layer-quiz-question'),
-        quizId: nextQuizId,
-        x: (layer.x || 0) + 18,
-        y: (layer.y || 0) + 18
-      }))
-      replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), ...copies] }))
-      setSelectedLayerId(copies.find((layer) => layer.kind === 'quizQuestionBox')?.id || copies[0]?.id)
-      setSelectedPptxElementId(null)
-      setEditingPptxElementId(null)
-      showToast('已复制随堂练控件')
-      return
-    }
     const copy = { ...selectedLayer, id: uid('layer-copy'), x: (selectedLayer.x || 0) + 18, y: (selectedLayer.y || 0) + 18 }
     replaceActiveSlide((slide) => ({ ...slide, layers: [...(slide.layers || []), copy] }))
     setSelectedLayerId(copy.id)
@@ -1188,7 +1006,7 @@ export default function CoursewareEditor() {
     try {
       const payload = JSON.parse(event.dataTransfer.getData('application/json'))
       if (payload.kind === 'interaction') {
-        addInteractionToSlide(payload.type, slideId)
+        addInteractionAsPage(payload.type, slideId)
         return
       }
       showToast('缩略图只接收互动卡片')
@@ -1235,7 +1053,7 @@ export default function CoursewareEditor() {
         return upEvent.clientX >= rect.left && upEvent.clientX <= rect.right && upEvent.clientY >= rect.top - 12 && upEvent.clientY <= rect.bottom + 12
       })
       if (thumb) {
-        addInteractionToSlide(drag.type, thumb.dataset.slideThumbId)
+        addInteractionAsPage(drag.type, thumb.dataset.slideThumbId)
         return
       }
 
@@ -1274,33 +1092,8 @@ export default function CoursewareEditor() {
   const openPreview = () => {
     setPreviewIndex(Math.max(0, activeIndex))
     setPreviewAudience(activeSlide?.kind === 'quizPractice' ? 'board' : 'courseware')
-    setPreviewQuizSession(null)
     setPreviewOpen(true)
     showToast('已打开全课件预览')
-  }
-
-  const startPreviewQuizSession = (pushLayer) => {
-    const questionLayer = (previewSlide?.layers || []).find((layer) => (
-      layer.kind === 'quizQuestionBox' && layer.quizId === pushLayer.quizId
-    ))
-    setPreviewQuizSession({
-      slideId: previewSlide?.id,
-      quizId: pushLayer.quizId,
-      phase: 'collecting',
-      question: getLayerQuizQuestion(questionLayer),
-      startedAt: Date.now()
-    })
-    showToast('题目已推送，进入课堂回收流程')
-  }
-
-  const updatePreviewQuizPhase = (phase) => {
-    setPreviewQuizSession((session) => session ? { ...session, phase } : session)
-  }
-
-  const finishPreviewQuizLecture = () => {
-    setPreviewQuizSession(null)
-    setPreviewIndex((index) => Math.min(slides.length - 1, index + 1))
-    showToast(safePreviewIndex >= slides.length - 1 ? '讲评已结束' : '讲评已结束，已进入下一页课件')
   }
 
   const sendToBoard = () => {
@@ -1461,9 +1254,9 @@ export default function CoursewareEditor() {
                 {activeSlide.renderMode === 'editable' ? 'PPTX 可编辑层' : 'PPTX 原图保真'}
               </button>
             )}
-            {(selectedLayer?.kind === 'interaction' || selectedLayer?.kind === 'quizQuestionBox') && (
-              <button className="ml-auto text-brand-600 hover:underline" onClick={() => openLayerConfig(selectedLayer)}>
-                {selectedLayer?.kind === 'quizQuestionBox' ? '配置题目' : '配置互动'}
+            {selectedLayer?.kind === 'interaction' && (
+              <button className="ml-auto text-brand-600 hover:underline" onClick={() => openInteractionConfig(selectedLayer)}>
+                配置互动
               </button>
             )}
           </div>
@@ -1508,7 +1301,7 @@ export default function CoursewareEditor() {
                   onDragStart={startLayerDrag}
                   onResizeStart={startLayerResize}
                   onChange={updateLayer}
-                  onConfig={() => openLayerConfig(layer)}
+                  onConfig={() => openInteractionConfig(layer)}
                 />
               ))}
               {dragActive && (
@@ -1627,7 +1420,7 @@ export default function CoursewareEditor() {
                     <span className="text-emerald-500">已配置</span>
                   </div>
                 )) : (
-                  <div className="rounded-md border border-dashed border-blue-200 bg-white px-3 py-3 text-center text-xs text-slate-500">暂无互动，点击随堂练 + 会在当前页放置题框和推送按钮</div>
+                  <div className="rounded-md border border-dashed border-blue-200 bg-white px-3 py-3 text-center text-xs text-slate-500">暂无互动，点击随堂练 + 会在当前页后新建互动页</div>
                 )}
               </div>
             </div>
@@ -1659,10 +1452,11 @@ export default function CoursewareEditor() {
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation()
-                          addInteractionToCurrentPage(type)
+                          if (type === 'quiz') addInteractionAsPage(type)
+                          else addInteractionToCurrentPage(type)
                         }}
                         className="mt-1 w-7 h-7 rounded-md text-brand-500 hover:bg-white hover:text-brand-700 flex items-center justify-center"
-                        title="插入当前页"
+                        title={type === 'quiz' ? '在当前页后新建随堂练页' : '插入当前页'}
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -1734,7 +1528,7 @@ export default function CoursewareEditor() {
             <div className="min-h-12 border-b border-slate-100 px-4 py-2 flex items-center gap-3">
               <div className="font-semibold text-sm">课件预览 · 第 {safePreviewIndex + 1} / {slides.length} 页</div>
               <span className="ml-3 min-w-0 truncate text-xs text-slate-500">{previewSlide?.caption || previewSlide?.name}</span>
-              {isQuizPracticePreview && (
+              {isQuizPreview && (
                 <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
                   {[
                     ['board', '白板端授课'],
@@ -1753,11 +1547,6 @@ export default function CoursewareEditor() {
                   ))}
                 </div>
               )}
-              {isInlineQuizPreview && (
-                <div className="ml-auto rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
-                  点击页面上的推送按钮开始授课流程
-                </div>
-              )}
               <button onClick={() => setPreviewOpen(false)} className={cx(!isQuizPreview && 'ml-auto', 'w-8 h-8 rounded-md hover:bg-slate-100 flex items-center justify-center')}>
                 <X className="w-4 h-4" />
               </button>
@@ -1768,32 +1557,15 @@ export default function CoursewareEditor() {
                   slide={previewSlide}
                   pageNumber={safePreviewIndex + 1}
                   preview
-                  audience={isQuizPracticePreview ? previewAudience : 'courseware'}
+                  audience={isQuizPreview ? previewAudience : 'courseware'}
                 />
-                {(previewSlide?.layers || []).map((layer) => (
-                  <Layer
-                    key={layer.id}
-                    layer={layer}
-                    preview
-                    onPreviewPush={layer.kind === 'quizPushButton' ? startPreviewQuizSession : undefined}
-                  />
-                ))}
-                {previewQuizSession?.slideId === previewSlide?.id && (
-                  <QuizClassroomFlowOverlay
-                    session={previewQuizSession}
-                    onPhaseChange={updatePreviewQuizPhase}
-                    onEnd={finishPreviewQuizLecture}
-                    onClose={() => setPreviewQuizSession(null)}
-                  />
-                )}
+                {(previewSlide?.layers || []).map((layer) => <Layer key={layer.id} layer={layer} preview />)}
               </div>
               {isQuizPreview && (
                 <div className="mx-auto mt-3 max-w-[980px] rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs leading-5 text-slate-500">
-                  {isInlineQuizPreview
-                    ? '教师端预览：点击推送后进入作答回收、批阅、讲评流程，结束讲评会自动进入下一页课件。'
-                    : previewAudience === 'board'
-                      ? '白板端预览展示授课播放态：老师可选择范围并推送，能看到待回收、已批阅和课堂状态。'
-                      : '学生端预览只展示作答视角：隐藏正确答案、推送范围和教师批阅控制。'}
+                  {previewAudience === 'board'
+                    ? '白板端预览展示授课播放态：老师可选择范围并推送，能看到待回收、已批阅和课堂状态。'
+                    : '学生端预览只展示作答视角：隐藏正确答案、推送范围和教师批阅控制。'}
                 </div>
               )}
               <div className="mt-4 flex items-center justify-between gap-3">
@@ -1846,18 +1618,6 @@ export default function CoursewareEditor() {
           onSave={() => {
             showToast(`${INTERACTIONS[configDialog.type].label} 配置已保存`)
             setConfigDialog(null)
-          }}
-        />
-      )}
-
-      {quizConfigDialog && quizConfigLayer && (
-        <InlineQuizQuestionConfigDialog
-          layer={quizConfigLayer}
-          onClose={() => setQuizConfigDialog(null)}
-          onSave={(question) => {
-            updateLayerInSlide(quizConfigDialog.slideId, quizConfigDialog.layerId, { question })
-            setQuizConfigDialog(null)
-            showToast('随堂练题目已保存')
           }}
         />
       )}
@@ -2017,154 +1777,6 @@ function ImportProgressOverlay({ progress }) {
               <div className="mt-1 text-slate-400">文件</div>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function QuizClassroomFlowOverlay({ session, onPhaseChange, onEnd, onClose }) {
-  const question = session.question || makeQuizQuestionDraft()
-  const phase = session.phase || 'collecting'
-  const phases = [
-    ['collecting', '作答中'],
-    ['review', '批阅'],
-    ['lecture', '讲评']
-  ]
-  const options = Array.isArray(question.options) ? question.options.filter(Boolean) : []
-
-  return (
-    <div className="absolute inset-0 z-30 bg-slate-950/70 p-5 text-slate-900 backdrop-blur-sm">
-      <div className="flex h-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-        <div className="flex h-14 items-center gap-3 border-b border-slate-100 px-5">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-brand-600 text-white">
-            <Send className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-black text-slate-900">随堂练授课流程</div>
-            <div className="truncate text-[11px] text-slate-500">{question.questionType} · 全班 45 人</div>
-          </div>
-          <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
-            {phases.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => onPhaseChange(value)}
-                className={cx('rounded-md px-3 py-1.5 transition', phase === value ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800')}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-md hover:bg-slate-100">
-            <X className="h-4 w-4 text-slate-500" />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-auto bg-slate-50 p-5">
-          {phase === 'collecting' && (
-            <div className="grid h-full min-h-[290px] grid-cols-[1fr_280px] gap-4">
-              <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-emerald-600 px-3 py-1 text-xs font-black text-white">已推送</span>
-                  <span className="text-xs font-bold text-orange-500">剩余 00:{String(Math.max(0, Number(question.countdown || 60) - 18)).padStart(2, '0')}</span>
-                </div>
-                <div className="mt-4 whitespace-pre-wrap text-xl font-black leading-8 text-slate-900">{question.text}</div>
-                {question.imageUrl && <img src={question.imageUrl} alt={question.imageName || '题目图片'} className="mt-4 max-h-[130px] w-full rounded-lg border border-slate-100 bg-slate-50 object-contain" />}
-                {options.length > 0 && (
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    {options.map((option) => (
-                      <div key={option} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">{option}</div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="space-y-3">
-                {[
-                  ['已提交', '38', '45'],
-                  ['自动批阅', options.length ? '38' : '0', '38'],
-                  ['待人工确认', options.length ? '0' : '12', options.length ? '0' : '12']
-                ].map(([label, value, total]) => (
-                  <div key={label} className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-                    <div className="text-xs font-bold text-slate-500">{label}</div>
-                    <div className="mt-2 flex items-end gap-1">
-                      <span className="text-3xl font-black text-slate-900">{value}</span>
-                      <span className="pb-1 text-sm font-bold text-slate-400">/ {total}</span>
-                    </div>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, Math.round(Number(value) / Math.max(1, Number(total)) * 100))}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {phase === 'review' && (
-            <div className="grid min-h-[290px] grid-cols-[300px_1fr] gap-4">
-              <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-                <div className="text-sm font-black text-slate-900">批阅概览</div>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-                  <div className="rounded-lg bg-emerald-50 p-3">
-                    <div className="text-2xl font-black text-emerald-700">82%</div>
-                    <div className="mt-1 text-xs font-bold text-emerald-700">正确率</div>
-                  </div>
-                  <div className="rounded-lg bg-orange-50 p-3">
-                    <div className="text-2xl font-black text-orange-600">7</div>
-                    <div className="mt-1 text-xs font-bold text-orange-600">需关注</div>
-                  </div>
-                </div>
-                <div className="mt-4 space-y-2 text-xs text-slate-600">
-                  {['张同学 · A · 5分', '李同学 · B · 0分', '王同学 · A · 5分', '陈同学 · 未提交'].map((item) => (
-                    <div key={item} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 font-semibold">{item}</div>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-                <div className="text-sm font-black text-slate-900">典型答案</div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
-                    <div className="text-xs font-black text-emerald-700">正确样例</div>
-                    <div className="mt-2 text-sm leading-6 text-slate-700">同除以 -3，不等号方向改变，x &gt; -2。</div>
-                  </div>
-                  <div className="rounded-lg border border-rose-100 bg-rose-50 p-3">
-                    <div className="text-xs font-black text-rose-700">错误样例</div>
-                    <div className="mt-2 text-sm leading-6 text-slate-700">忘记改变方向，写成 x &lt; -2。</div>
-                  </div>
-                </div>
-                <div className="mt-4 rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm leading-6 text-slate-600">
-                  当前批阅结果可直接进入讲评，讲评页会带入正确率、错误选项分布和解析要点。
-                </div>
-              </div>
-            </div>
-          )}
-
-          {phase === 'lecture' && (
-            <div className="grid min-h-[290px] grid-cols-[1fr_280px] gap-4">
-              <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-                <div className="text-sm font-black text-slate-900">讲评要点</div>
-                <div className="mt-4 whitespace-pre-wrap rounded-lg border border-slate-100 bg-slate-50 p-4 text-lg font-black leading-8 text-slate-900">{question.text}</div>
-                <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-900">
-                  {question.analysis || '围绕学生错误步骤展开讲评，并保留板书空间。'}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-                <div className="text-sm font-black text-slate-900">课堂结论</div>
-                <div className="mt-3 space-y-2 text-sm text-slate-600">
-                  <div className="rounded-lg bg-slate-50 px-3 py-2">正确率 82%，主要错误集中在方向改变。</div>
-                  <div className="rounded-lg bg-slate-50 px-3 py-2">保留 7 名学生进入课后针对练。</div>
-                  <div className="rounded-lg bg-slate-50 px-3 py-2">讲评结束后继续播放下一页课件。</div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="flex h-14 items-center justify-between border-t border-slate-100 px-5">
-          <button type="button" onClick={() => onPhaseChange('collecting')} className="btn-ghost h-8 px-3 text-xs">回到作答</button>
-          {phase === 'collecting' && <button type="button" onClick={() => onPhaseChange('review')} className="btn-primary h-8 px-4 text-xs">进入批阅</button>}
-          {phase === 'review' && <button type="button" onClick={() => onPhaseChange('lecture')} className="btn-primary h-8 px-4 text-xs">进入讲评</button>}
-          {phase === 'lecture' && <button type="button" onClick={onEnd} className="btn-primary h-8 px-4 text-xs">结束讲评并进入下一页</button>}
         </div>
       </div>
     </div>
@@ -2468,626 +2080,7 @@ function QuizPushDialog({ typeOptions, initialType, onClose, onConfirm }) {
   )
 }
 
-function QuizQuestionConfigDialog({ layer, onClose, onSave }) {
-  const [tab, setTab] = useState('manual')
-  const [draft, setDraft] = useState(() => getLayerQuizQuestion(layer))
-  const [bankType, setBankType] = useState('全部')
-  const [bankDiff, setBankDiff] = useState('全部')
-  const [bankKeyword, setBankKeyword] = useState('')
-  const bankTypes = useMemo(() => ['全部', ...new Set(bankQuestions.map((question) => question.type))], [])
-  const bankDiffs = ['全部', '容易', '适中', '困难']
-  const filteredBankQuestions = useMemo(() => bankQuestions.filter((question) => {
-    if (bankType !== '全部' && question.type !== bankType) return false
-    if (bankDiff !== '全部' && question.diff !== bankDiff) return false
-    const keyword = bankKeyword.trim()
-    if (keyword && !question.stem.includes(keyword) && !question.kp.includes(keyword)) return false
-    return true
-  }), [bankType, bankDiff, bankKeyword])
-
-  const patchDraft = (patch) => setDraft((current) => ({ ...current, ...patch }))
-  const setOption = (index, value) => {
-    patchDraft({ options: (draft.options || []).map((option, itemIndex) => itemIndex === index ? value : option) })
-  }
-  const addOption = () => patchDraft({ options: [...(draft.options || []), `选项${(draft.options || []).length + 1}`] })
-  const removeOption = (index) => {
-    const options = (draft.options || []).filter((_, itemIndex) => itemIndex !== index)
-    patchDraft({ options: options.length ? options : ['A. 正确', 'B. 错误'] })
-  }
-  const pickImage = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => patchDraft({ imageUrl: String(reader.result || ''), imageName: file.name })
-    reader.readAsDataURL(file)
-  }
-  const useBankQuestion = (question) => {
-    setDraft(makeQuestionDraftFromBank(question))
-    setTab('manual')
-  }
-  const questionTypeOptions = useMemo(() => [...new Set([...quizTypes, draft.questionType].filter(Boolean))], [draft.questionType])
-  const canShowOptions = ['单选题', '多选题', '选择题', '判断题'].includes(draft.questionType)
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="flex max-h-[88vh] w-[940px] max-w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-        <div className="flex h-14 items-center gap-3 border-b border-slate-100 px-5">
-          <div className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-100 bg-emerald-50 text-emerald-700">
-            <FileText className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-black text-slate-900">配置随堂练题目</div>
-            <div className="truncate text-[11px] text-slate-500">题框不能直接输入，所有内容从这里维护</div>
-          </div>
-          <button onClick={onClose} className="ml-auto grid h-8 w-8 place-items-center rounded-md hover:bg-slate-100">
-            <X className="h-4 w-4 text-slate-500" />
-          </button>
-        </div>
-
-        <div className="grid min-h-0 flex-1 grid-cols-[1fr_300px]">
-          <div className="min-h-0 overflow-auto p-5">
-            <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
-              {[
-                ['manual', '输入文本'],
-                ['image', '插入图片'],
-                ['bank', '从题库选题']
-              ].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setTab(value)}
-                  className={cx('rounded-md px-3 py-1.5 transition', tab === value ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800')}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {tab === 'manual' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-3 gap-3">
-                  <label className="block">
-                    <span className="label">题型</span>
-                    <select className="input mt-1 w-full" value={draft.questionType} onChange={(event) => patchDraft({ questionType: event.target.value })}>
-                      {questionTypeOptions.map((type) => <option key={type}>{type}</option>)}
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="label">分值</span>
-                    <input className="input mt-1 w-full" value={draft.score} onChange={(event) => patchDraft({ score: event.target.value })} />
-                  </label>
-                  <label className="block">
-                    <span className="label">倒计时（秒）</span>
-                    <input className="input mt-1 w-full" value={draft.countdown} onChange={(event) => patchDraft({ countdown: event.target.value })} />
-                  </label>
-                </div>
-
-                <label className="block">
-                  <span className="label">题干文本</span>
-                  <textarea
-                    className="input mt-1 min-h-[118px] w-full resize-none py-2 leading-5"
-                    value={draft.text}
-                    onChange={(event) => patchDraft({ text: event.target.value, source: draft.source || '手动录入' })}
-                  />
-                </label>
-
-                {canShowOptions && (
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="label">选项</span>
-                      <button type="button" onClick={addOption} className="text-xs font-bold text-brand-600 hover:underline">添加选项</button>
-                    </div>
-                    <div className="space-y-2">
-                      {(draft.options || []).map((option, index) => (
-                        <div key={`${index}-${option}`} className="flex items-center gap-2">
-                          <span className="w-6 text-center text-xs font-bold text-slate-400">{String.fromCharCode(65 + index)}</span>
-                          <input className="input h-8 flex-1" value={option} onChange={(event) => setOption(index, event.target.value)} />
-                          <button type="button" onClick={() => removeOption(index)} className="grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-500">
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="label">正确答案</span>
-                    <input className="input mt-1 w-full" value={draft.answer} onChange={(event) => patchDraft({ answer: event.target.value })} />
-                  </label>
-                  <label className="block">
-                    <span className="label">来源</span>
-                    <input className="input mt-1 w-full" value={draft.source} onChange={(event) => patchDraft({ source: event.target.value })} />
-                  </label>
-                </div>
-                <label className="block">
-                  <span className="label">解析 / 讲评要点</span>
-                  <textarea className="input mt-1 min-h-[78px] w-full resize-none py-2 leading-5" value={draft.analysis} onChange={(event) => patchDraft({ analysis: event.target.value })} />
-                </label>
-              </div>
-            )}
-
-            {tab === 'image' && (
-              <div className="space-y-4">
-                <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-center">
-                  <ImageIcon className="mx-auto h-8 w-8 text-brand-500" />
-                  <div className="mt-2 text-sm font-bold text-slate-800">插入题目图片</div>
-                  <div className="mt-1 text-xs text-slate-500">可用于几何图、教材截图或拍照题干</div>
-                  <label className="mt-4 inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-bold text-white">
-                    <ImageIcon className="h-4 w-4" /> 选择图片
-                    <input type="file" accept="image/*" onChange={pickImage} className="hidden" />
-                  </label>
-                </div>
-                {draft.imageUrl ? (
-                  <div className="rounded-lg border border-slate-100 bg-white p-3">
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-700">{draft.imageName || '题目图片'}</span>
-                      <button type="button" onClick={() => patchDraft({ imageUrl: '', imageName: '' })} className="text-red-500 hover:underline">移除</button>
-                    </div>
-                    <img src={draft.imageUrl} alt={draft.imageName || '题目图片'} className="max-h-[240px] w-full rounded-md bg-slate-50 object-contain" />
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-slate-100 bg-white px-3 py-8 text-center text-sm text-slate-400">尚未插入图片</div>
-                )}
-              </div>
-            )}
-
-            {tab === 'bank' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-[1fr_1fr_180px] gap-2">
-                  <select className="input w-full" value={bankType} onChange={(event) => setBankType(event.target.value)}>
-                    {bankTypes.map((type) => <option key={type}>{type}</option>)}
-                  </select>
-                  <select className="input w-full" value={bankDiff} onChange={(event) => setBankDiff(event.target.value)}>
-                    {bankDiffs.map((diff) => <option key={diff}>{diff}</option>)}
-                  </select>
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input className="input w-full pl-8" value={bankKeyword} onChange={(event) => setBankKeyword(event.target.value)} placeholder="搜索题干" />
-                  </div>
-                </div>
-                <div className="max-h-[420px] overflow-auto rounded-lg border border-slate-100">
-                  {filteredBankQuestions.map((question) => (
-                    <button
-                      key={question.id}
-                      type="button"
-                      onClick={() => useBankQuestion(question)}
-                      className="block w-full border-b border-slate-50 px-4 py-3 text-left hover:bg-brand-50/50"
-                    >
-                      <div className="flex items-start gap-3">
-                        <Database className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-semibold leading-5 text-slate-800">{question.stem}</div>
-                          {question.lines?.slice(0, 2).map((line) => (
-                            <div key={line} className="mt-1 whitespace-pre-wrap text-xs text-slate-500">{line}</div>
-                          ))}
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            <span className="pill bg-slate-100 text-slate-500">{question.kp}</span>
-                            <span className="pill bg-slate-100 text-slate-500">{question.type}</span>
-                            <span className={cx('pill', diffStyle[question.diff])}>{question.diff}</span>
-                          </div>
-                        </div>
-                        {draft.bankQuestionId === question.id && <Check className="h-4 w-4 shrink-0 text-emerald-600" />}
-                      </div>
-                    </button>
-                  ))}
-                  {!filteredBankQuestions.length && (
-                    <div className="py-12 text-center text-sm text-slate-400">没有匹配的题目</div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <QuizQuestionPreviewCard question={draft} />
-        </div>
-
-        <div className="flex h-14 items-center justify-between border-t border-slate-100 px-5">
-          <div className="text-xs text-slate-500">保存后会更新当前课件页上的随堂练题框</div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} className="btn-ghost h-8 px-4 text-xs">取消</button>
-            <button type="button" onClick={() => onSave(draft)} className="btn-primary h-8 px-4 text-xs">
-              <Save className="h-3.5 w-3.5" /> 保存题目
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function QuizQuestionPreviewCard({ question }) {
-  const options = Array.isArray(question.options) ? question.options.filter(Boolean) : []
-  return (
-    <div className="min-h-0 border-l border-slate-100 bg-slate-50 p-4">
-      <div className="text-xs font-bold text-slate-500">学生端预览</div>
-      <div className="mt-3 rounded-xl border border-slate-100 bg-white p-3 shadow-sm">
-        <div className="flex items-center justify-between">
-          <span className="rounded-full bg-brand-600 px-3 py-1 text-xs font-black text-white">01 · {question.questionType}</span>
-          <span className="text-xs font-bold text-orange-500">{question.countdown}秒</span>
-        </div>
-        <div className="mt-3 whitespace-pre-wrap text-sm font-bold leading-5 text-slate-900">{question.text}</div>
-        {question.imageUrl && (
-          <img src={question.imageUrl} alt={question.imageName || '题目图片'} className="mt-3 max-h-[160px] w-full rounded-lg border border-slate-100 bg-slate-50 object-contain" />
-        )}
-        {options.length > 0 && (
-          <div className="mt-3 space-y-2">
-            {options.map((option, index) => (
-              <div key={`${index}-${option}`} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-                {option}
-              </div>
-            ))}
-          </div>
-        )}
-        <button type="button" className="mt-4 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white">提交答案</button>
-      </div>
-      <div className="mt-3 rounded-lg border border-slate-100 bg-white px-3 py-2 text-xs leading-5 text-slate-500">
-        教师端保留答案和解析；学生提交前不会看到这些内容。
-      </div>
-    </div>
-  )
-}
-
-function InlineQuizQuestionConfigDialog({ layer, onClose, onSave }) {
-  const [tab, setTab] = useState('manual')
-  const [draft, setDraft] = useState(() => {
-    const source = getLayerQuizQuestion(layer)
-    return {
-      ...source,
-      questionType: source.questionType === '主观题' ? '主观题' : '选择题',
-      source: '',
-      analysis: ''
-    }
-  })
-  const [bankChapter, setBankChapter] = useState(null)
-  const [bankScene, setBankScene] = useState('作业')
-  const [bankType, setBankType] = useState('全部')
-  const [bankDiff, setBankDiff] = useState('全部')
-  const [bankSource, setBankSource] = useState('全部来源')
-  const [bankOnlyNew, setBankOnlyNew] = useState(false)
-  const [bankKeyword, setBankKeyword] = useState('')
-  const [bankSort, setBankSort] = useState('综合')
-  const [selectedBankId, setSelectedBankId] = useState(draft.bankQuestionId)
-
-  const filteredBankQuestions = useMemo(() => bankQuestions.filter((question) => {
-    if (!inChapter(question, bankChapter)) return false
-    if (!bankMatchesScene(question, bankScene)) return false
-    if (bankType !== '全部' && question.type !== bankType) return false
-    if (bankDiff !== '全部' && question.diff !== bankDiff) return false
-    if (!bankMatchesSource(question, bankSource)) return false
-    if (bankOnlyNew && !(question.source.includes('2024-2025') || question.source.includes('本学期') || question.id >= 6)) return false
-    const keyword = bankKeyword.trim()
-    if (keyword && !question.stem.includes(keyword) && !question.kp.includes(keyword)) return false
-    return true
-  }).sort((a, b) => {
-    if (bankSort !== '最新') return 0
-    const bNew = Number(b.source.includes('2024-2025') || b.source.includes('本学期') || b.id >= 6)
-    const aNew = Number(a.source.includes('2024-2025') || a.source.includes('本学期') || a.id >= 6)
-    return bNew - aNew || b.id - a.id
-  }), [bankChapter, bankScene, bankType, bankDiff, bankSource, bankOnlyNew, bankKeyword, bankSort])
-
-  const patchDraft = (patch) => setDraft((current) => ({ ...current, ...patch }))
-  const isChoice = draft.questionType !== '主观题'
-  const selectedBankQuestion = bankQuestions.find((question) => question.id === selectedBankId)
-
-  const setOption = (index, value) => {
-    patchDraft({ options: (draft.options || []).map((option, itemIndex) => itemIndex === index ? value : option) })
-  }
-  const addOption = () => {
-    const index = (draft.options || []).length
-    patchDraft({ options: [...(draft.options || []), `${String.fromCharCode(65 + index)}. 选项${index + 1}`] })
-  }
-  const removeOption = (index) => {
-    const options = (draft.options || []).filter((_, itemIndex) => itemIndex !== index)
-    const nextAnswer = options.some((_, itemIndex) => String.fromCharCode(65 + itemIndex) === draft.answer) ? draft.answer : 'A'
-    patchDraft({ options: options.length ? options : ['A. 正确', 'B. 错误'], answer: nextAnswer })
-  }
-  const pickImage = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => patchDraft({ imageUrl: String(reader.result || ''), imageName: file.name })
-    reader.readAsDataURL(file)
-  }
-  const useBankQuestion = (question) => {
-    setSelectedBankId(question.id)
-    setDraft(makeQuestionDraftFromBank(question))
-  }
-  const saveDraft = () => {
-    const questionType = draft.questionType === '主观题' ? '主观题' : '选择题'
-    onSave({
-      ...draft,
-      source: '',
-      questionType,
-      analysis: '',
-      answer: questionType === '主观题' ? '' : (draft.answer || 'A'),
-      options: questionType === '主观题' ? [] : ((draft.options || []).filter(Boolean).length ? (draft.options || []).filter(Boolean) : ['A. 正确', 'B. 错误'])
-    })
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="flex max-h-[88vh] w-[900px] max-w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-        <div className="flex h-14 items-center gap-3 border-b border-slate-100 px-5">
-          <div className="grid h-9 w-9 place-items-center rounded-lg border border-blue-100 bg-blue-50 text-blue-700">
-            <FileText className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-black text-slate-900">配置随堂练题目</div>
-            <div className="truncate text-[11px] text-slate-500">题框不能直接输入，所有内容从这里维护</div>
-          </div>
-          <button onClick={onClose} className="ml-auto grid h-8 w-8 place-items-center rounded-md hover:bg-slate-100">
-            <X className="h-4 w-4 text-slate-500" />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-auto p-5">
-          <div className="mb-4 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
-            {[
-              ['manual', '输入文本'],
-              ['image', '插入图片'],
-              ['bank', '从题库选题']
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setTab(value)}
-                className={cx('rounded-md px-3 py-1.5 transition', tab === value ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800')}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {tab === 'manual' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3">
-                <label className="block">
-                  <span className="label">题型</span>
-                  <select className="input mt-1 w-full" value={isChoice ? '选择题' : '主观题'} onChange={(event) => patchDraft({ questionType: event.target.value })}>
-                    {quizTypes.map((type) => <option key={type}>{type}</option>)}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="label">分值</span>
-                  <input className="input mt-1 w-full" value={draft.score} onChange={(event) => patchDraft({ score: event.target.value })} />
-                </label>
-                <label className="block">
-                  <span className="label">倒计时（秒）</span>
-                  <input className="input mt-1 w-full" value={draft.countdown} onChange={(event) => patchDraft({ countdown: event.target.value })} />
-                </label>
-              </div>
-
-              <label className="block">
-                <span className="label">题干文本</span>
-                <textarea
-                  className="input mt-1 min-h-[150px] w-full resize-none py-2 leading-5"
-                  value={draft.text}
-                  onChange={(event) => patchDraft({ text: event.target.value })}
-                />
-              </label>
-
-              {isChoice && (
-                <div>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="label">选项与正确答案</span>
-                    <button type="button" onClick={addOption} className="text-xs font-bold text-brand-600 hover:underline">添加选项</button>
-                  </div>
-                  <div className="space-y-2">
-                    {(draft.options || []).map((option, index) => {
-                      const letter = String.fromCharCode(65 + index)
-                      const checked = (draft.answer || 'A') === letter
-                      return (
-                        <div key={`${index}-${option}`} className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => patchDraft({ answer: letter })}
-                            className={cx('h-8 w-8 rounded-md border text-xs font-black', checked ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-slate-200 bg-white text-slate-500')}
-                          >
-                            {letter}
-                          </button>
-                          <input className="input h-8 flex-1" value={option} onChange={(event) => setOption(index, event.target.value)} />
-                          <button type="button" onClick={() => removeOption(index)} className="grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-500">
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {tab === 'image' && (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-center">
-                <ImageIcon className="mx-auto h-8 w-8 text-brand-500" />
-                <div className="mt-2 text-sm font-bold text-slate-800">插入题目图片</div>
-                <div className="mt-1 text-xs text-slate-500">可用于几何图、教材截图或拍照题干</div>
-                <label className="mt-4 inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-bold text-white">
-                  <ImageIcon className="h-4 w-4" /> 选择图片
-                  <input type="file" accept="image/*" onChange={pickImage} className="hidden" />
-                </label>
-              </div>
-              {draft.imageUrl ? (
-                <div className="rounded-lg border border-slate-100 bg-white p-3">
-                  <div className="mb-2 flex items-center justify-between text-xs">
-                    <span className="font-bold text-slate-700">{draft.imageName || '题目图片'}</span>
-                    <button type="button" onClick={() => patchDraft({ imageUrl: '', imageName: '' })} className="text-red-500 hover:underline">移除</button>
-                  </div>
-                  <img src={draft.imageUrl} alt={draft.imageName || '题目图片'} className="max-h-[300px] w-full rounded-md bg-slate-50 object-contain" />
-                </div>
-              ) : (
-                <div className="rounded-lg border border-slate-100 bg-white px-3 py-8 text-center text-sm text-slate-400">尚未插入图片</div>
-              )}
-            </div>
-          )}
-
-          {tab === 'bank' && (
-            <div className="grid h-[520px] min-h-0 grid-cols-[224px_1fr] gap-4">
-              <div className="card flex min-h-0 flex-col overflow-hidden">
-                <div className="shrink-0 border-b border-slate-100 px-3 py-3">
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="pill bg-brand-50 text-brand-600">{TEXTBOOK.press}</span>
-                    <span className="text-slate-500">{TEXTBOOK.grade}</span>
-                  </div>
-                </div>
-                <div className="min-h-0 flex-1 overflow-auto p-2">
-                  <ChapterTree nodes={chapterTree} value={bankChapter} onChange={setBankChapter} />
-                </div>
-              </div>
-
-              <div className="flex min-h-0 flex-col gap-3">
-                <div className="card shrink-0 p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1 space-y-2.5">
-                      <MiniFilterRow label="场景" options={bankScenes} value={bankScene} onChange={setBankScene} />
-                      <MiniFilterRow label="题型" options={bankTypes} value={bankType} onChange={setBankType} />
-                      <MiniFilterRow label="难度" options={bankDiffs} value={bankDiff} onChange={setBankDiff} />
-                      <div className="flex items-center gap-2">
-                        <span className="w-9 shrink-0 text-sm text-slate-400">来源</span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {bankSources.map((source) => <MiniChip key={source} active={bankSource === source} onClick={() => setBankSource(source)}>{source}</MiniChip>)}
-                          <label className="ml-1 flex cursor-pointer items-center gap-1 text-xs text-slate-500">
-                            <input type="checkbox" checked={bankOnlyNew} onChange={(event) => setBankOnlyNew(event.target.checked)} className="accent-brand-600" />
-                            只看新题
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="relative w-[190px] shrink-0">
-                      <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                      <input className="input w-full pl-8" value={bankKeyword} onChange={(event) => setBankKeyword(event.target.value)} placeholder="在结果中搜索" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-2.5">
-                    <div className="flex items-center gap-4 text-sm">
-                      {['综合', '最新'].map((sort) => (
-                        <button key={sort} type="button" onClick={() => setBankSort(sort)} className={bankSort === sort ? 'font-medium text-brand-600' : 'text-slate-500 hover:text-slate-700'}>{sort}</button>
-                      ))}
-                      <span className="text-xs text-slate-400">题量 {filteredBankQuestions.length} 道</span>
-                    </div>
-                    {selectedBankQuestion && <span className="text-xs font-bold text-brand-600">已选：{selectedBankQuestion.no} 题</span>}
-                  </div>
-                  <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-slate-50">
-                    {filteredBankQuestions.map((question) => {
-                      const selected = selectedBankId === question.id
-                      return (
-                        <button
-                          key={question.id}
-                          type="button"
-                          onClick={() => useBankQuestion(question)}
-                          className={cx('flex w-full gap-3 px-4 py-3.5 text-left transition', selected ? 'bg-brand-50/60' : 'hover:bg-slate-50/60')}
-                        >
-                          <span className={cx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition', selected ? 'border-brand-600 bg-brand-600' : 'border-slate-300')}>
-                            {selected && <Check className="h-3 w-3 text-white" />}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm leading-relaxed text-slate-800">
-                              <span className="mr-1 font-medium text-slate-500">{question.no}.</span>{question.stem}
-                            </div>
-                            {question.lines?.map((line, index) => (
-                              <div key={`${question.id}-${index}`} className="mt-1 whitespace-pre-wrap font-mono text-[13px] text-slate-500">{line}</div>
-                            ))}
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                              <span className="pill bg-slate-100 text-slate-500">{question.kp}</span>
-                              <span className="pill bg-slate-100 text-slate-500">{question.type}</span>
-                              <span className={cx('pill', diffStyle[question.diff])}>{question.diff}</span>
-                              <span className="text-xs text-slate-400">{question.minutes} 分钟</span>
-                            </div>
-                          </div>
-                          <span className={cx('self-start rounded-lg border px-3 py-1.5 text-xs font-medium', selected ? 'border-brand-200 bg-white text-brand-600' : 'border-slate-200 text-slate-500')}>{selected ? '已选择' : '选择'}</span>
-                        </button>
-                      )
-                    })}
-                    {!filteredBankQuestions.length && (
-                      <div className="py-16 text-center text-sm text-slate-400">没有匹配的题目，试试调整筛选条件</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="flex h-14 items-center justify-between border-t border-slate-100 px-5">
-          <div className="text-xs text-slate-500">
-            {tab === 'bank'
-              ? selectedBankQuestion ? `已选择 1 题：${selectedBankQuestion.stem.slice(0, 28)}${selectedBankQuestion.stem.length > 28 ? '…' : ''}` : '从题库中选择 1 道题'
-              : '保存后会更新当前课件页上的随堂练题框'}
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} className="btn-ghost h-8 px-4 text-xs">取消</button>
-            <button type="button" onClick={saveDraft} disabled={tab === 'bank' && !selectedBankQuestion} className="btn-primary h-8 px-4 text-xs disabled:opacity-40">
-              <Save className="h-3.5 w-3.5" /> 保存题目
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function MiniFilterRow({ label, options, value, onChange }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-9 shrink-0 text-sm text-slate-400">{label}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((option) => <MiniChip key={option} active={value === option} onClick={() => onChange(option)}>{option}</MiniChip>)}
-      </div>
-    </div>
-  )
-}
-
-function MiniChip({ active, children, onClick }) {
-  return (
-    <button type="button" onClick={onClick} className={cx('rounded px-2.5 py-1 text-xs transition', active ? 'bg-brand-600 font-medium text-white' : 'text-slate-500 hover:bg-slate-100')}>
-      {children}
-    </button>
-  )
-}
-
-function QuizSelectionDots() {
-  const dot = 'pointer-events-none absolute h-3 w-3 rounded-full border-2 border-white bg-blue-500 shadow-sm'
-  return (
-    <>
-      <span className={cx(dot, '-left-1.5 -top-1.5')} />
-      <span className={cx(dot, 'left-1/2 -top-1.5 -translate-x-1/2')} />
-      <span className={cx(dot, '-right-1.5 -top-1.5')} />
-      <span className={cx(dot, '-left-1.5 top-1/2 -translate-y-1/2')} />
-      <span className={cx(dot, '-right-1.5 top-1/2 -translate-y-1/2')} />
-      <span className={cx(dot, '-bottom-1.5 -left-1.5')} />
-      <span className={cx(dot, 'bottom-[-6px] left-1/2 -translate-x-1/2')} />
-      <span className={cx(dot, '-bottom-1.5 -right-1.5')} />
-    </>
-  )
-}
-
-function QuizDragDot({ layer, onDragStart }) {
-  return (
-    <button
-      onPointerDown={(event) => onDragStart(event, layer)}
-      className="absolute -left-1.5 -top-1.5 z-20 h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-500 shadow-sm cursor-move"
-      title="拖动"
-    />
-  )
-}
-
-function QuizResizeDot({ layer, onResizeStart }) {
-  return (
-    <button
-      onPointerDown={(event) => onResizeStart(event, layer)}
-      className="absolute -bottom-1.5 -right-1.5 z-20 h-3.5 w-3.5 rounded-full border-2 border-white bg-blue-500 shadow-sm cursor-nwse-resize"
-      title="缩放"
-    />
-  )
-}
-
-function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange, onConfig, onPreviewPush, preview }) {
+function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange, onConfig, preview }) {
   const isBareVisualMedia = layer.kind === 'media' && (layer.mediaType === 'image' || layer.mediaType === 'video') && layer.mediaUrl
   const style = {
     left: layer.x,
@@ -3103,86 +2096,6 @@ function Layer({ layer, selected, onSelect, onDragStart, onResizeStart, onChange
   const stop = (event) => {
     event.stopPropagation()
     if (!preview) onSelect?.()
-  }
-
-  if (layer.kind === 'quizQuestionBox') {
-    const question = getLayerQuizQuestion(layer)
-    const optionList = Array.isArray(question.options) ? question.options.filter(Boolean) : []
-    const isPlaceholder = !question.text || question.text === '点击右上角“配置题目”录入随堂练题目。'
-    return (
-      <div
-        data-layer-id={layer.id}
-        style={style}
-        onPointerDown={stop}
-        className="absolute z-10 rounded-none border-2 border-dotted border-blue-500 bg-transparent text-slate-900"
-      >
-        {!preview && <QuizSelectionDots />}
-        {!preview && <QuizDragDot layer={layer} onDragStart={onDragStart} />}
-        {!preview && <QuizResizeDot layer={layer} onResizeStart={onResizeStart} />}
-        {!preview && (
-          <button
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => onConfig?.(layer)}
-            className="absolute right-3 top-3 inline-flex h-9 items-center gap-1.5 rounded-md border border-blue-300 bg-white/92 px-3 text-sm font-black text-blue-600 shadow-sm hover:bg-blue-50"
-          >
-            <Settings className="h-4 w-4" />
-            配置题目
-          </button>
-        )}
-
-        {isPlaceholder ? (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-            <FileText className="h-8 w-8 text-slate-300" />
-            <div className="mt-3 text-base font-black text-slate-700">随堂练题目区</div>
-            <div className="mt-2 text-sm font-bold text-slate-400">不能直接输入，点击配置题目编辑内容</div>
-          </div>
-        ) : (
-          <div className="flex h-full flex-col justify-center px-8 py-5 pr-36">
-            <div className="mb-2 text-[11px] font-black text-blue-500">{question.questionType} · {question.countdown}秒</div>
-            <div className="max-h-[72px] overflow-hidden whitespace-pre-wrap text-sm font-black leading-6 text-slate-900">{question.text}</div>
-            {question.imageUrl && (
-              <div className="mt-2 h-[44px] overflow-hidden rounded-md bg-white/40">
-                <img src={question.imageUrl} alt={question.imageName || '题目图片'} draggable={false} className="h-full w-full object-contain" />
-              </div>
-            )}
-            {optionList.length > 0 && (
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
-                {optionList.slice(0, 4).map((option) => (
-                  <div key={option} className="truncate rounded-md bg-white/55 px-2 py-1 text-[11px] font-semibold text-slate-600">
-                    {option}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  if (layer.kind === 'quizPushButton') {
-    return (
-      <div
-        data-layer-id={layer.id}
-        style={style}
-        onPointerDown={stop}
-        onClick={() => preview && onPreviewPush?.(layer)}
-        role={preview ? 'button' : undefined}
-        className={cx(
-          'absolute z-10 grid place-items-center rounded-none bg-transparent',
-          !preview && 'border-2 border-dotted border-blue-500',
-          preview ? 'cursor-pointer hover:bg-brand-700' : 'cursor-default'
-        )}
-      >
-        {!preview && <QuizSelectionDots />}
-        {!preview && <QuizDragDot layer={layer} onDragStart={onDragStart} />}
-        {!preview && <QuizResizeDot layer={layer} onResizeStart={onResizeStart} />}
-        <div className="absolute inset-2 flex items-center justify-center gap-2 rounded-full bg-brand-600 text-white shadow-[0_12px_24px_rgba(37,99,235,0.32)]">
-          <Send className="h-5 w-5" />
-          <span>{layer.label || '推送'}</span>
-        </div>
-      </div>
-    )
   }
 
   if (layer.kind === 'shape') {
@@ -3451,13 +2364,10 @@ function slideBindLabels(slide) {
   const labels = []
   if (slide?.bind?.label) labels.push(slide.bind.label)
   ;(slide?.binds || []).forEach((bind) => labels.push(bind.label))
-  if ((slide?.layers || []).some(isQuizLayer)) labels.push(INTERACTIONS.quiz.label)
   return [...new Set(labels)]
 }
 
 function layerLabel(layer) {
-  if (layer.kind === 'quizQuestionBox') return '随堂练题框'
-  if (layer.kind === 'quizPushButton') return '随堂练推送按钮'
   if (layer.kind === 'interaction') return INTERACTIONS[layer.type]?.label || '互动'
   if (layer.kind === 'media') return layer.title || '媒体'
   if (layer.kind === 'mind') return '思维导图'

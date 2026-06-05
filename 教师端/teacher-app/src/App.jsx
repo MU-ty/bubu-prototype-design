@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+﻿import { Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import Home from './pages/Home.jsx'
 import Courseware from './pages/Courseware.jsx'
@@ -16,6 +16,7 @@ import ErrorAnalysis from './pages/ErrorAnalysis.jsx'
 import LectureGen from './pages/LectureGen.jsx'
 import Analytics from './pages/Analytics.jsx'
 import SchoolResource from './pages/SchoolResource.jsx'
+import PptxPoc from './pages/PptxPoc.jsx'
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
       <Route path="/editor" element={<CoursewareEditor />} />
       <Route path="/panel" element={<Navigate to="/editor" replace />} />
       <Route path="/static-interactive" element={<StaticToInteractive />} />
+      <Route path="/poc-pptx" element={<PptxPoc />} />
 
       {/* 通用 Layout 页面 */}
       <Route element={<Layout />}>

@@ -2,6 +2,7 @@
 // 渲染统一用 pdf.js，把每页画成图，供导入预览与编辑器背景使用。
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { assessPptxSlide, parsePptxDeck, toArrayBuffer } from './pptxRender/parseDeck.js'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -62,21 +63,14 @@ export async function renderPdfBytes(bytes, { scale = 1.5, maxPages = 0, onProgr
   return { pageCount: total, pages }
 }
 
-// 选择文件并解析为统一结构 { name, ext, size, kind, pageCount, pages[], video? }
-export async function pickAndParse({ onStage, onRenderProgress } = {}) {
-  if (!hasDesktop()) {
-    const err = new Error('请在桌面应用中导入文件（Office/视频解析需要桌面端 LibreOffice 支持）')
-    err.code = 'NO_DESKTOP'
-    throw err
-  }
-  const picked = await window.bubuDesktop.openCoursewareFile()
-  if (!picked) return null
+async function parsePickedFile(picked, { onStage, onRenderProgress } = {}) {
   const { filePath, fileName, ext, size } = picked
   const kind = classifyExt(ext)
   const base = { name: fileName, ext, size, kind, filePath }
+  const emitStage = (stage, detail) => onStage?.(stage, { fileName, ext, size, detail })
 
   if (kind === 'video') {
-    onStage?.('read')
+    emitStage('read', `读取视频文件 ${formatSize(size)}`)
     const bytes = await window.bubuDesktop.readFileBytes(filePath)
     const mime = ext === 'mov' ? 'video/quicktime' : ext === 'avi' ? 'video/x-msvideo' : ext === 'mkv' ? 'video/x-matroska' : 'video/mp4'
     const videoUrl = URL.createObjectURL(new Blob([toUint8(bytes)], { type: mime }))
@@ -84,31 +78,92 @@ export async function pickAndParse({ onStage, onRenderProgress } = {}) {
   }
 
   if (kind === 'image') {
-    onStage?.('read')
+    emitStage('read', `读取图片文件 ${formatSize(size)}`)
     const bytes = await window.bubuDesktop.readFileBytes(filePath)
     const url = URL.createObjectURL(new Blob([toUint8(bytes)]))
     return { ...base, pageCount: 1, pages: [{ page: 1, dataUrl: url }] }
   }
 
   if (kind === 'pdf') {
-    onStage?.('read')
+    emitStage('read', `读取 PDF 文件 ${formatSize(size)}`)
     const bytes = await window.bubuDesktop.readFileBytes(filePath)
-    onStage?.('render')
+    emitStage('render', '开始逐页渲染 PDF')
     const result = await renderPdfBytes(bytes, { onProgress: onRenderProgress })
     return { ...base, ...result }
   }
 
   if (kind === 'office') {
-    onStage?.('convert')
+    let pptxDeck = null
+    let pptxBlobUrls = []
+    if (ext === 'pptx') {
+      emitStage('parse-pptx', '解析 PPTX 可编辑层与媒体资源')
+      try {
+        const sourceBytes = await window.bubuDesktop.readFileBytes(filePath)
+        pptxDeck = await parsePptxDeck(toArrayBuffer(sourceBytes), { urlSink: pptxBlobUrls })
+      } catch (error) {
+        console.warn('[pptx-editable-parse-failed]', error)
+        pptxDeck = null
+        pptxBlobUrls = []
+      }
+    }
+    emitStage('convert', '转换为高保真预览 PDF')
     const { bytes } = await window.bubuDesktop.officeToPdf(filePath)
-    onStage?.('render')
+    emitStage('render', '开始逐页渲染预览')
     const result = await renderPdfBytes(bytes, { onProgress: onRenderProgress })
+    if (pptxDeck?.slides?.length) {
+      const pages = result.pages.map((page, index) => {
+        const pptxSlide = pptxDeck.slides[index]
+        if (!pptxSlide) return page
+        const assessed = assessPptxSlide(pptxSlide)
+        return {
+          ...page,
+          pptxElements: pptxSlide.elements || [],
+          pptxFill: pptxSlide.fill,
+          pptxSize: pptxDeck.size,
+          renderMode: assessed.mode,
+          renderReason: assessed.reason
+        }
+      })
+      return {
+        ...base,
+        ...result,
+        pages,
+        pptxEditable: true,
+        pptxSize: pptxDeck.size,
+        pptxParseMs: pptxDeck.parseMs,
+        pptxBlobUrls
+      }
+    }
     return { ...base, ...result }
   }
 
   const err = new Error('暂不支持的文件类型：.' + ext)
   err.code = 'UNSUPPORTED'
   throw err
+}
+
+export async function parseCoursewareFilePath(filePath, options = {}) {
+  if (!hasDesktop()) {
+    const err = new Error('请在桌面应用中导入文件（Office/视频解析需要桌面端 LibreOffice 支持）')
+    err.code = 'NO_DESKTOP'
+    throw err
+  }
+  const fileName = String(filePath || '').split(/[\\/]/).pop() || '未命名文件'
+  const ext = (fileName.split('.').pop() || '').toLowerCase()
+  return parsePickedFile({ filePath, fileName, ext, size: options.size || 0 }, options)
+}
+
+// 选择文件并解析为统一结构 { name, ext, size, kind, pageCount, pages[], video? }
+export async function pickAndParse({ onStage, onRenderProgress } = {}) {
+  if (!hasDesktop()) {
+    const err = new Error('请在桌面应用中导入文件（Office/视频解析需要桌面端 LibreOffice 支持）')
+    err.code = 'NO_DESKTOP'
+    throw err
+  }
+  onStage?.('picking', { detail: '等待选择本地课件文件' })
+  const picked = await window.bubuDesktop.openCoursewareFile()
+  if (!picked) return null
+  return parsePickedFile(picked, { onStage, onRenderProgress })
 }
 
 // 把解析结果暂存，供编辑器读取（Stage5 衔接用）
@@ -127,5 +182,5 @@ export function readImportedDeck() {
 
 // 调试钩子：便于在桌面端直接验证导入管线
 if (typeof window !== 'undefined') {
-  window.__bubuImport = { renderPdfBytes, pickAndParse, classifyExt, stashImportedDeck, readImportedDeck }
+  window.__bubuImport = { renderPdfBytes, pickAndParse, parseCoursewareFilePath, classifyExt, stashImportedDeck, readImportedDeck }
 }

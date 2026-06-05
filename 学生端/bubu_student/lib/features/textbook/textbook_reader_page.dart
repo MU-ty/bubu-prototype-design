@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
 import 'package:flutter/material.dart';
@@ -21,10 +22,15 @@ class TextbookReaderPage extends StatefulWidget {
   final TextbookResource textbook;
   final Color subjectColor;
 
+  /// 课堂同步模式：true=上课老师驱动翻页（锁定学生自由翻页、显示课堂受限徽标）；
+  /// false=非上课自由阅读（默认，从书架进入）。
+  final bool classMode;
+
   const TextbookReaderPage({
     super.key,
     required this.textbook,
     this.subjectColor = const Color(0xFF2C6BFF),
+    this.classMode = false,
   });
 
   @override
@@ -56,6 +62,8 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
   bool _eraserMode = false;
   Color _penColor = const Color(0xFF2C6BFF);
   double _penWidth = 3.0;
+  // 当前标注工具：画笔 / 高亮 / 圈选（橡皮单独用 _eraserMode）。
+  _StrokeKind _strokeKind = _StrokeKind.pen;
   final Map<int, List<_DrawStroke>> _strokes = {};
   List<_StrokePoint> _currentPoints = [];
   int? _activeDrawPage;
@@ -89,6 +97,8 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
 
   bool get _shouldAbsorbPageInput =>
       _annotationMode ||
+      // 课堂同步态：锁定学生手势翻页，统一跟随老师。
+      widget.classMode ||
       _currentZoom > 1.01 ||
       _activeTouchPositions.length > 1;
 
@@ -267,6 +277,7 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
         points: List.of(_currentPoints),
         color: _penColor,
         width: _penWidth,
+        kind: _strokeKind,
       ),
     );
     _strokes[page] = pageStrokes;
@@ -825,6 +836,12 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
                   mainAxisSize: MainAxisSize.min,
                   children: const [
                     Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    SizedBox(width: 7),
+                    Icon(
                       Icons.menu_book_rounded,
                       size: 16,
                       color: Colors.white,
@@ -843,67 +860,45 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
               ),
             ),
             const SizedBox(width: 16),
-            // 上课状态
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppColors.success.withValues(alpha: 0.3),
+            // 上课状态（Flexible：空间紧张时书名省略收缩，避免顶栏右侧溢出）
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.circle, size: 8, color: AppColors.success),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
-                    child: Text(
-                      '${widget.textbook.displayName} · ${widget.textbook.pageCountLabel}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.success,
+                decoration: BoxDecoration(
+                  color: AppColors.success.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.success.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.circle, size: 8, color: AppColors.success),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '${widget.textbook.displayName} · ${widget.textbook.pageCountLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.success,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppColors.warning.withValues(alpha: 0.3),
+                  ],
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Icon(
-                    Icons.lock_outline_rounded,
-                    size: 14,
-                    color: AppColors.warning,
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    '课堂受限中',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.warning,
-                    ),
-                  ),
-                ],
-              ),
             ),
+            if (widget.classMode) ...[
+              const SizedBox(width: 10),
+              _buildTeacherSyncChip(),
+            ],
             const Spacer(),
             _buildReaderModeToggle(),
             const SizedBox(width: 10),
@@ -1078,6 +1073,7 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
                   currentPoints: currentPoints,
                   currentColor: _penColor,
                   currentWidth: _penWidth,
+                  currentKind: _strokeKind,
                 ),
               ),
             ),
@@ -1324,8 +1320,8 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
         color: const Color(0xFF555555),
       ),
       _FabItem(
-        icon: Icons.category_rounded,
-        label: '图形',
+        icon: Icons.gesture_rounded,
+        label: '圈选',
         color: const Color(0xFF555555),
       ),
       _FabItem(
@@ -1351,6 +1347,11 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
       _FabItem(
         icon: Icons.photo_camera_front_rounded,
         label: '高拍',
+        color: const Color(0xFF555555),
+      ),
+      _FabItem(
+        icon: Icons.brush_rounded,
+        label: '高亮',
         color: const Color(0xFF555555),
       ),
       _FabItem(icon: Icons.edit_rounded, label: '笔', color: AppColors.brand),
@@ -1411,7 +1412,15 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
                 final dy = r * sin(angle);
                 final item = sectors[i];
                 final isActive =
-                    (item.label == '笔' && _drawingMode) ||
+                    (item.label == '笔' &&
+                        _drawingMode &&
+                        _strokeKind == _StrokeKind.pen) ||
+                    (item.label == '高亮' &&
+                        _drawingMode &&
+                        _strokeKind == _StrokeKind.highlighter) ||
+                    (item.label == '圈选' &&
+                        _drawingMode &&
+                        _strokeKind == _StrokeKind.marquee) ||
                     (item.label == '板擦' && _eraserMode);
                 return Positioned(
                   left: totalSize / 2 + dx - 22,
@@ -1690,14 +1699,83 @@ class _TextbookReaderPageState extends State<TextbookReaderPage>
     );
   }
 
+  /// 课堂同步徽标：显示老师当前讲到的页码；调试态下可用 ◀ ▶ 模拟老师翻页推送。
+  Widget _buildTeacherSyncChip() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.lock_outline_rounded,
+            size: 14,
+            color: AppColors.warning,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            '课堂同步 · 老师讲到 ${widget.textbook.pageDisplayLabel(_currentPageIndex, compact: true)}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.warning,
+            ),
+          ),
+          if (kDebugMode) ...[
+            const SizedBox(width: 8),
+            _syncStepBtn(Icons.chevron_left_rounded, () {
+              _goToPage(_currentPageIndex - 2);
+            }),
+            _syncStepBtn(Icons.chevron_right_rounded, () {
+              _goToPage(_currentPageIndex + 2);
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _syncStepBtn(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Icon(icon, size: 18, color: AppColors.warning),
+      ),
+    );
+  }
+
   void _handleFabAction(String label) {
     switch (label) {
       case '笔':
         setState(() {
-          final wasDrawing = _drawingMode && _fabSubmenu == '笔';
-          _drawingMode = !wasDrawing;
+          final was = _drawingMode && _strokeKind == _StrokeKind.pen;
+          _drawingMode = !was;
+          _strokeKind = _StrokeKind.pen;
           _eraserMode = false;
-          _fabSubmenu = wasDrawing ? null : '笔';
+          _fabSubmenu = was ? null : '笔';
+        });
+        break;
+      case '高亮':
+        setState(() {
+          final was = _drawingMode && _strokeKind == _StrokeKind.highlighter;
+          _drawingMode = !was;
+          _strokeKind = _StrokeKind.highlighter;
+          _eraserMode = false;
+          _fabSubmenu = was ? null : '笔';
+        });
+        break;
+      case '圈选':
+        setState(() {
+          final was = _drawingMode && _strokeKind == _StrokeKind.marquee;
+          _drawingMode = !was;
+          _strokeKind = _StrokeKind.marquee;
+          _eraserMode = false;
+          _fabSubmenu = was ? null : '笔';
         });
         break;
       case '板擦':
@@ -1837,14 +1915,18 @@ class _ArcBandPainter extends CustomPainter {
       sweepAngle != old.sweepAngle;
 }
 
+enum _StrokeKind { pen, highlighter, marquee }
+
 class _DrawStroke {
   final List<_StrokePoint> points;
   final Color color;
   final double width;
+  final _StrokeKind kind;
   const _DrawStroke({
     required this.points,
     required this.color,
     required this.width,
+    this.kind = _StrokeKind.pen,
   });
 }
 
@@ -1875,44 +1957,74 @@ class _StrokePainter extends CustomPainter {
   final List<_StrokePoint> currentPoints;
   final Color currentColor;
   final double currentWidth;
+  final _StrokeKind currentKind;
 
   _StrokePainter({
     required this.strokes,
     required this.currentPoints,
     required this.currentColor,
     required this.currentWidth,
+    required this.currentKind,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     for (final s in strokes) {
-      _drawPath(canvas, size, s.points, s.color, s.width);
+      _drawStroke(canvas, size, s.points, s.color, s.width, s.kind);
     }
     if (currentPoints.isNotEmpty) {
-      _drawPath(canvas, size, currentPoints, currentColor, currentWidth);
+      _drawStroke(
+        canvas,
+        size,
+        currentPoints,
+        currentColor,
+        currentWidth,
+        currentKind,
+      );
     }
   }
 
-  void _drawPath(
+  void _drawStroke(
     Canvas canvas,
     Size size,
     List<_StrokePoint> points,
     Color color,
     double width,
+    _StrokeKind kind,
   ) {
     if (points.isEmpty) return;
     final baseWidth =
         width * (size.shortestSide / 720).clamp(0.75, 1.45).toDouble();
+    switch (kind) {
+      case _StrokeKind.highlighter:
+        _drawHighlighter(canvas, size, points, color, baseWidth);
+        break;
+      case _StrokeKind.marquee:
+        _drawMarquee(canvas, size, points, color, baseWidth);
+        break;
+      case _StrokeKind.pen:
+        _drawPen(canvas, size, points, color, baseWidth);
+        break;
+    }
+  }
+
+  /// 画笔：不透明、圆头、随压感变化宽度。
+  void _drawPen(
+    Canvas canvas,
+    Size size,
+    List<_StrokePoint> points,
+    Color color,
+    double baseWidth,
+  ) {
     final paint = Paint()
       ..color = color
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     if (points.length == 1) {
-      final point = points.first.toOffset(size);
       paint.style = PaintingStyle.fill;
       canvas.drawCircle(
-        point,
+        points.first.toOffset(size),
         _widthForPressure(baseWidth, points.first.pressure) / 2,
         paint,
       );
@@ -1927,6 +2039,69 @@ class _StrokePainter extends CustomPainter {
       );
       canvas.drawLine(a.toOffset(size), b.toOffset(size), paint);
     }
+  }
+
+  /// 高亮：半透明、加宽、方头，叠加正片效果，模拟荧光笔。
+  void _drawHighlighter(
+    Canvas canvas,
+    Size size,
+    List<_StrokePoint> points,
+    Color color,
+    double baseWidth,
+  ) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.30)
+      ..strokeCap = StrokeCap.square
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = (baseWidth * 3.6).clamp(10.0, 60.0).toDouble()
+      ..style = PaintingStyle.stroke
+      ..blendMode = BlendMode.multiply;
+    if (points.length == 1) {
+      canvas.drawCircle(points.first.toOffset(size), paint.strokeWidth / 2, paint);
+      return;
+    }
+    final path = Path();
+    final first = points.first.toOffset(size);
+    path.moveTo(first.dx, first.dy);
+    for (var i = 1; i < points.length; i++) {
+      final o = points[i].toOffset(size);
+      path.lineTo(o.dx, o.dy);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  /// 圈选：用笔迹包围盒画一个椭圆，圈出重点区域。
+  void _drawMarquee(
+    Canvas canvas,
+    Size size,
+    List<_StrokePoint> points,
+    Color color,
+    double baseWidth,
+  ) {
+    double minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (final p in points) {
+      minX = min(minX, p.x);
+      minY = min(minY, p.y);
+      maxX = max(maxX, p.x);
+      maxY = max(maxY, p.y);
+    }
+    final rect = Rect.fromLTRB(
+      minX * size.width,
+      minY * size.height,
+      maxX * size.width,
+      maxY * size.height,
+    );
+    final paint = Paint()
+      ..color = color
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = (baseWidth * 1.1).clamp(2.0, 12.0).toDouble()
+      ..style = PaintingStyle.stroke;
+    if (rect.width < 6 && rect.height < 6) {
+      canvas.drawCircle(rect.center, 10, paint);
+      return;
+    }
+    canvas.drawOval(rect.inflate(6), paint);
   }
 
   double _widthForPressure(double baseWidth, double pressure) {

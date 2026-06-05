@@ -1,299 +1,594 @@
-import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useMemo, useState } from 'react'
 import {
-  Search, ChevronDown, Sparkles, Star, Check, Clock, Copy, AlertCircle, Eye,
-  RotateCw, LayoutGrid, Wand2, Hand, Upload, Bookmark
+  Bookmark,
+  ChevronDown,
+  CirclePlus,
+  Clock3,
+  FileText,
+  Lightbulb,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Star,
+  Trash2,
+  Upload,
 } from 'lucide-react'
-import ChapterTree, { inChapter } from '../components/ChapterTree.jsx'
-import QuestionCart from '../components/QuestionCart.jsx'
-import { chapterTree, questions, diffStyle, TEXTBOOK } from '../data/questionBank.js'
+import {
+  difficultyOptions,
+  mathGrade5Catalog,
+  questionBankMock,
+  questionTypeOptions,
+  selectedQuestionIdsMock,
+  textbookMeta,
+} from '../data/index.js'
 
-const PURPOSES = ['作业', '测试', '考试']
-const SCENES = ['全部', '预习', '作业', '单元测', '阶段检测', '期中', '期末', '真题', '模拟']
-const TYPES = ['全部', '选择题', '填空题', '判断题', '计算题', '解答题']
-const DIFFS = ['全部', '容易', '适中', '困难']
-const MORE = ['年份', '地区', '来源', '能力维度']
-const TREE_TABS = ['章节目录', '知识点']
-const RECOMMEND = ['按章节均衡', '按难度进阶', '按能力维度']
+const pageTabs = ['作业', '测试', '考试']
+const sceneOptions = ['全部', '预习', '作业', '单元测', '阶段检测', '期中', '期末', '真题', '模拟']
+const moreOptions = ['年份', '地区', '来源', '能力维度']
+const moreFilterGroups = {
+  年份: ['2025年', '2024年', '2023年'],
+  地区: ['湖南省', '广东省', '江苏省', '浙江省', '四川省', '河南省'],
+  来源: ['期中试卷', '阶段检测', '单元测试', '同步练习', '周测卷', '月考试卷'],
+  能力维度: ['计算能力', '应用意识', '推理能力'],
+}
+const sortOptions = ['综合', '最新', '热门']
+const aiOptions = ['按章节均衡', '按难度递进', '按能力维度']
 
-function groupByType(items) {
-  const order = []
-  const map = {}
-  items.forEach(q => { if (!map[q.type]) { map[q.type] = []; order.push(q.type) } map[q.type].push(q) })
-  return order.map(t => ({ type: t, items: map[t] }))
+const difficultyStyle = {
+  容易: 'bg-emerald-50 text-emerald-600',
+  适中: 'bg-orange-50 text-orange-500',
+  困难: 'bg-rose-50 text-rose-500',
 }
 
-function matchScene(q, scene) {
-  if (scene === '全部' || scene === '作业') return true
-  if (scene === '预习') return q.diff === '容易'
-  if (scene === '单元测') return q.source.includes('单元测') || q.source.includes('本学期')
-  if (scene === '阶段检测') return q.diff !== '容易'
-  if (scene === '期中') return q.source.includes('期中')
-  if (scene === '期末') return q.source.includes('期末')
-  if (scene === '真题') return q.source.includes('真题') || /20\d\d/.test(q.source)
-  if (scene === '模拟') return q.diff === '困难'
-  return true
-}
+const priorityQuestionIds = ['g5-q011', 'g5-q016', 'g5-q066', 'g5-q017', 'g5-q018']
 
 export default function QuestionBank() {
-  const navigate = useNavigate()
-  const [purpose, setPurpose] = useState('作业')
-  const [treeTab, setTreeTab] = useState('章节目录')
-  const [chapter, setChapter] = useState(null)
-  const [scene, setScene] = useState('全部')
-  const [type, setType] = useState('全部')
-  const [diff, setDiff] = useState('全部')
+  const [activeTab, setActiveTab] = useState('作业')
+  const [activeScene, setActiveScene] = useState('全部')
+  const [activeType, setActiveType] = useState('全部')
+  const [activeDifficulty, setActiveDifficulty] = useState('全部')
+  const [activeSort, setActiveSort] = useState('综合')
   const [keyword, setKeyword] = useState('')
-  const [sort, setSort] = useState('综合')
-  const [recOpen, setRecOpen] = useState(false)
-  const [template, setTemplate] = useState('作业排版')
-  const [toast, setToast] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [moreFilters, setMoreFilters] = useState({ 年份: [], 地区: [], 来源: [], 能力维度: [] })
+  const [selectedKnowledge, setSelectedKnowledge] = useState('除数是小数的小数除法')
+  const [selectedIds, setSelectedIds] = useState(() => new Set(selectedQuestionIdsMock))
+  const [favoriteIds, setFavoriteIds] = useState(() => new Set(['g5-q011', 'g5-q016']))
+  const [aiOpen, setAiOpen] = useState(true)
+  const [aiLoading, setAiLoading] = useState('')
+  const [visibleCount, setVisibleCount] = useState(8)
 
-  const [selected, setSelected] = useState(() => new Set())
-  const [favorites, setFavorites] = useState(() => new Set([3]))
-  const [cartOpen, setCartOpen] = useState(false)
-
-  const filtered = useMemo(() => {
-    const result = questions.filter(q => {
-      if (!inChapter(q, chapter)) return false
-      if (scene !== '全部' && !matchScene(q, scene)) return false
-      if (type !== '全部' && q.type !== type) return false
-      if (diff !== '全部' && q.diff !== diff) return false
-      if (keyword.trim() && !q.stem.includes(keyword.trim()) && !q.kp.includes(keyword.trim())) return false
-      return true
+  const catalogCounts = useMemo(() => {
+    const counts = {}
+    mathGrade5Catalog.forEach(chapter => {
+      let chapterCount = 0
+      chapter.sections.forEach(section => {
+        let sectionCount = 0
+        section.knowledgePoints.forEach(point => {
+          const pointCount = questionBankMock.filter(question => question.knowledgePoints.includes(point)).length
+          counts[point] = pointCount
+          sectionCount += pointCount
+        })
+        counts[section.id] = sectionCount
+        chapterCount += sectionCount
+      })
+      counts[chapter.id] = chapterCount
     })
-    if (sort === '最新') return [...result].sort((a, b) => b.id - a.id)
-    if (sort === '热门') return [...result].sort((a, b) => b.score - a.score)
-    return result
-  }, [chapter, scene, type, diff, keyword, sort])
+    return counts
+  }, [])
 
-  const toggle = (id) => setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const toggleFav = (id) => setFavorites(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const removeFromCart = (ids) => setSelected(prev => { const n = new Set(prev); ids.forEach(i => n.delete(i)); return n })
-  const clearCart = () => setSelected(new Set())
-  const showToast = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800) }
-  const applyRecommend = (mode) => {
-    setRecOpen(false)
-    const pool = filtered.length ? filtered : questions
-    let picked
-    if (mode === '按难度进阶') {
-      const order = { 容易: 0, 适中: 1, 困难: 2 }
-      picked = [...pool].sort((a, b) => order[a.diff] - order[b.diff])
-    } else if (mode === '按章节均衡') {
-      const seen = new Set()
-      picked = pool.filter(q => (seen.has(q.kp) ? false : seen.add(q.kp)))
-    } else {
-      picked = [...pool]
-    }
-    setSelected(new Set(picked.slice(0, 6).map(q => q.id)))
-    showToast(`已按「${mode}」推荐 ${Math.min(6, picked.length)} 道题`)
+  const filteredQuestions = useMemo(() => {
+    const normalizedKeyword = keyword.trim()
+    const ranked = [...questionBankMock].sort((left, right) => {
+      const leftPriority = priorityQuestionIds.indexOf(left.id)
+      const rightPriority = priorityQuestionIds.indexOf(right.id)
+      if (leftPriority !== -1 || rightPriority !== -1) {
+        return (leftPriority === -1 ? 99 : leftPriority) - (rightPriority === -1 ? 99 : rightPriority)
+      }
+      return left.number - right.number
+      })
+
+    return ranked
+      .filter(question => !selectedKnowledge || question.knowledgePoints.includes(selectedKnowledge))
+      .filter(question => activeScene === '全部' || question.scene === activeScene)
+      .filter(question => activeType === '全部' || question.type === activeType)
+      .filter(question => activeDifficulty === '全部' || question.difficulty === activeDifficulty)
+      .filter(question => matchesMoreFilters(question, moreFilters))
+      .filter(question => {
+        if (!normalizedKeyword) return true
+        return question.content.includes(normalizedKeyword) || question.knowledgePoints.some(point => point.includes(normalizedKeyword))
+      })
+  }, [activeDifficulty, activeScene, activeType, keyword, moreFilters, selectedKnowledge])
+
+  const visibleQuestions = filteredQuestions.slice(0, visibleCount)
+
+  const selectedQuestions = questionBankMock.filter(question => selectedIds.has(question.id))
+  const totalScore = selectedQuestions.reduce((sum, question) => sum + question.score, 0)
+  const totalMinutes = selectedQuestions.reduce((sum, question) => sum + question.estimatedMinutes, 0)
+
+  const toggleSelected = (questionId) => {
+    setSelectedIds(current => {
+      const next = new Set(current)
+      if (next.has(questionId)) next.delete(questionId)
+      else next.add(questionId)
+      return next
+    })
   }
 
-  const selectedQuestions = questions.filter(q => selected.has(q.id))
-  const groups = groupByType(selectedQuestions)
-  const totalMinutes = selectedQuestions.reduce((s, q) => s + q.minutes, 0)
-  const totalScore = selectedQuestions.reduce((s, q) => s + q.score, 0)
-  const goLayout = () => navigate('/homework/layout', {
-    state: {
-      name: '智能组卷 · ' + TEXTBOOK.grade,
-      selectedIds: selectedQuestions.map(q => q.id),
-      items: selectedQuestions
-    }
-  })
+  const toggleFavorite = (questionId) => {
+    setFavoriteIds(current => {
+      const next = new Set(current)
+      if (next.has(questionId)) next.delete(questionId)
+      else next.add(questionId)
+      return next
+    })
+  }
+
+  const toggleMoreFilter = (group, value) => {
+    setMoreFilters(current => {
+      const activeValues = current[group]
+      const nextValues = activeValues.includes(value)
+        ? activeValues.filter(item => item !== value)
+        : [...activeValues, value]
+      return { ...current, [group]: nextValues }
+    })
+  }
+
+  const applyAiRecommend = (mode) => {
+    setAiLoading(mode)
+    window.setTimeout(() => {
+      setSelectedIds(current => {
+        const next = new Set(current)
+        visibleQuestions.slice(0, 3).forEach(question => next.add(question.id))
+        return next
+      })
+      setAiLoading('')
+    }, 450)
+  }
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col bg-slate-50">
-      {/* 顶部：用途 + 教材 */}
-      <div className="px-6 py-3 bg-white border-b border-slate-100 flex items-center gap-4 shrink-0">
-        <div className="flex bg-slate-100 rounded-lg p-0.5">
-          {PURPOSES.map(p => (
-            <button key={p} onClick={() => setPurpose(p)} className={`px-4 h-8 rounded-md text-sm transition ${purpose === p ? 'bg-white shadow-sm text-brand-600 font-medium' : 'text-slate-500 hover:text-slate-700'}`}>{p}</button>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-2 text-sm">
-          <Pill>{TEXTBOOK.subject.replace('数学', '小学数学')}</Pill>
-          <Pill>{TEXTBOOK.press}</Pill>
-          <Pill>{TEXTBOOK.grade}</Pill>
-          <button className="btn-ghost h-9">切换教材</button>
-          <button className="w-9 h-9 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:bg-slate-50"><RotateCw className="w-4 h-4" /></button>
-        </div>
+    <div className="h-full p-6 bg-[#f5f8fc] overflow-hidden relative">
+      <div className="grid grid-cols-[minmax(0,1fr)_300px] gap-4 h-full">
+        <section className="min-w-0 min-h-0 flex flex-col gap-4">
+          <div className="grid grid-cols-[270px_minmax(0,1fr)] gap-4">
+            <div className="card p-2 flex items-center gap-2 h-16">
+              {pageTabs.map(tab => (
+                <button
+                  key={tab}
+                  onClick={() => setActiveTab(tab)}
+                  className={`h-10 flex-1 rounded-lg text-sm font-semibold transition ${
+                    activeTab === tab ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            <div className="card p-3 h-16 flex items-center gap-4">
+              <SelectButton value={textbookMeta.subject} />
+              <SelectButton value={textbookMeta.publisher} />
+              <SelectButton value={`${textbookMeta.grade}${textbookMeta.volume}`} />
+              <button className="ml-auto h-10 px-4 text-sm text-brand-600 font-semibold hover:bg-brand-50 rounded-lg flex items-center gap-2">
+                切换教材 <RefreshCw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4 min-h-0 flex-1">
+            <CatalogPanel selectedKnowledge={selectedKnowledge} onSelect={setSelectedKnowledge} catalogCounts={catalogCounts} />
+
+            <main className="min-w-0 min-h-0 flex flex-col gap-3 overflow-hidden">
+              <FilterPanel
+                activeScene={activeScene}
+                activeType={activeType}
+                activeDifficulty={activeDifficulty}
+                moreOpen={moreOpen}
+                moreFilters={moreFilters}
+                onScene={setActiveScene}
+                onType={setActiveType}
+                onDifficulty={setActiveDifficulty}
+                onToggleMoreOpen={() => setMoreOpen(open => !open)}
+                onToggleMoreFilter={toggleMoreFilter}
+              />
+
+              <div className="card min-h-0 flex-1 overflow-hidden flex flex-col">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                  <div className="flex items-center gap-5">
+                    {sortOptions.map(option => (
+                      <button
+                        key={option}
+                        onClick={() => setActiveSort(option)}
+                        className={`text-sm pb-1 border-b-2 ${
+                          activeSort === option ? 'text-brand-600 border-brand-600 font-semibold' : 'text-slate-500 border-transparent'
+                        }`}
+                      >
+                        {option}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-5">
+                    <div className="relative w-64">
+                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        value={keyword}
+                        onChange={event => setKeyword(event.target.value)}
+                        className="input w-full pl-9 rounded-lg"
+                        placeholder="在结果中搜索"
+                      />
+                    </div>
+                    <div className="text-sm text-slate-600">
+                      共 <span className="text-red-500 font-semibold">13,408</span> 道试题
+                    </div>
+                    <button className="btn-ghost h-9 text-brand-600 border-brand-200 bg-white">
+                      <Sparkles className="w-4 h-4" /> 智能推荐
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
+                  {visibleQuestions.map((question, index) => (
+                    <QuestionCard
+                      key={question.id}
+                      question={question}
+                      displayNumber={index + 1}
+                      selected={selectedIds.has(question.id)}
+                      favorite={favoriteIds.has(question.id)}
+                      onToggleSelected={() => toggleSelected(question.id)}
+                      onToggleFavorite={() => toggleFavorite(question.id)}
+                    />
+                  ))}
+                  {visibleQuestions.length < filteredQuestions.length && (
+                    <div className="py-3 text-center">
+                      <button
+                        onClick={() => setVisibleCount(count => count + 8)}
+                        className="h-9 px-5 rounded-lg border border-brand-200 bg-white text-brand-600 text-sm font-semibold hover:bg-brand-50"
+                      >
+                        加载更多（{visibleQuestions.length}/{filteredQuestions.length}）
+                      </button>
+                    </div>
+                  )}
+                  {visibleQuestions.length === 0 && (
+                    <div className="py-12 text-center text-sm text-slate-400">当前筛选下暂无题目</div>
+                  )}
+                </div>
+              </div>
+            </main>
+          </div>
+        </section>
+
+        <BasketPanel
+          selectedCount={selectedIds.size}
+          totalScore={totalScore}
+          totalMinutes={totalMinutes}
+          onClear={() => setSelectedIds(new Set())}
+        />
       </div>
 
-      {/* 主体 */}
-      <div className="flex-1 grid grid-cols-[232px_1fr] gap-4 px-6 py-4 min-h-0">
-        {/* 左侧目录 */}
-        <div className="card flex flex-col min-h-0">
-          <div className="flex border-b border-slate-100 shrink-0">
-            {TREE_TABS.map(t => (
-              <button key={t} onClick={() => setTreeTab(t)} className={`flex-1 py-2.5 text-sm relative ${treeTab === t ? 'text-brand-600 font-medium' : 'text-slate-500'}`}>
-                {t}
-                {treeTab === t && <span className="absolute bottom-0 left-3 right-3 h-0.5 bg-brand-600 rounded-full" />}
+      <div className="absolute right-[322px] bottom-7 flex flex-col items-end gap-2">
+        {aiOpen && (
+          <div className="w-28 rounded-lg bg-white border border-slate-200 shadow-lg overflow-hidden text-xs text-slate-600">
+            {aiOptions.map(option => (
+              <button
+                key={option}
+                onClick={() => applyAiRecommend(option)}
+                className="w-full px-3 py-2 text-left hover:bg-brand-50 hover:text-brand-600"
+              >
+                {aiLoading === option ? '生成中...' : option}
               </button>
             ))}
           </div>
-          <div className="flex-1 overflow-y-auto p-2">
-            <ChapterTree nodes={chapterTree} value={chapter} onChange={setChapter} />
-          </div>
-        </div>
-
-        {/* 中间题目区 */}
-        <div className="flex flex-col min-h-0 gap-3">
-          {/* 筛选 */}
-          <div className="card p-4 shrink-0">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-2.5 flex-1 min-w-0">
-                <FilterRow label="场景" options={SCENES} value={scene} onChange={setScene} />
-                <FilterRow label="题型" options={TYPES} value={type} onChange={setType} />
-                <FilterRow label="难度" options={DIFFS} value={diff} onChange={setDiff} />
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-400 w-9 shrink-0 text-sm">更多</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {MORE.map(m => (
-                      <button key={m} className="px-2.5 py-1 rounded text-xs text-slate-500 border border-slate-200 hover:border-brand-300 flex items-center gap-1">
-                        {m} <ChevronDown className="w-3 h-3" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="relative w-[220px] shrink-0">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input value={keyword} onChange={e => setKeyword(e.target.value)} className="input pl-8 w-full" placeholder="搜索题干 / 知识点 / 题号" />
-              </div>
-            </div>
-          </div>
-
-          {/* 列表 */}
-          <div className="card flex flex-col min-h-0 flex-1 overflow-hidden">
-            <div className="px-4 py-2.5 flex items-center justify-between border-b border-slate-100 shrink-0">
-              <div className="flex items-center gap-4 text-sm">
-                {['综合', '最新', '热门'].map(s => (
-                  <button key={s} onClick={() => setSort(s)} className={sort === s ? 'text-brand-600 font-medium' : 'text-slate-500 hover:text-slate-700'}>{s}</button>
-                ))}
-                <span className="text-slate-400 text-xs">当前 {filtered.length} 道 · 题库总量 13,408</span>
-              </div>
-              <div className="relative">
-                <button onClick={() => setRecOpen(o => !o)} className="text-brand-600 text-sm flex items-center gap-1 hover:underline"><Sparkles className="w-3.5 h-3.5" /> 智能推荐 <ChevronDown className="w-3 h-3" /></button>
-                {recOpen && (
-                  <div className="absolute right-0 top-8 z-20 w-40 card p-1 shadow-xl animate-[fadeUp_.15s_ease-out]">
-                    {RECOMMEND.map(r => (
-                      <button key={r} onClick={() => applyRecommend(r)} className="w-full text-left px-3 py-2 rounded-md text-sm text-slate-600 hover:bg-brand-50 hover:text-brand-600">{r}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-50">
-              {filtered.length === 0 && <div className="py-16 text-center text-sm text-slate-400">没有匹配的题目</div>}
-              {filtered.map(q => {
-                const on = selected.has(q.id)
-                const fav = favorites.has(q.id)
-                return (
-                  <div key={q.id} className={`px-4 py-3.5 flex gap-3 transition ${on ? 'bg-brand-50/40' : 'hover:bg-slate-50/60'}`}>
-                    <button onClick={() => toggle(q.id)} className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${on ? 'bg-brand-600 border-brand-600' : 'border-slate-300 hover:border-brand-400'}`}>
-                      {on && <Check className="w-3 h-3 text-white" />}
-                    </button>
-                    <span className="mt-0.5 w-5 h-5 rounded bg-slate-100 text-slate-500 text-xs flex items-center justify-center shrink-0">{q.no}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm text-slate-800 leading-relaxed">{q.stem}</div>
-                      {q.lines.map((l, i) => <div key={i} className="text-[13px] text-slate-500 mt-1 font-mono whitespace-pre-wrap">{l}</div>)}
-                      <div className="flex items-center flex-wrap gap-2 mt-2 text-xs">
-                        <span className="text-slate-400">来源：{q.source}</span>
-                        <span className={`pill ${diffStyle[q.diff]}`}>{q.diff}</span>
-                        <span className="pill bg-slate-100 text-slate-500">{q.kp}</span>
-                        <span className="text-slate-400 flex items-center gap-1"><Clock className="w-3 h-3" />{q.minutes} 分钟</span>
-                      </div>
-                    </div>
-                    <div className="flex flex-col items-end gap-2 shrink-0">
-                      <button onClick={() => toggleFav(q.id)} className={fav ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}>
-                        <Star className={`w-4 h-4 ${fav ? 'fill-amber-400' : ''}`} />
-                      </button>
-                      <div className="flex items-center gap-2.5 text-xs text-slate-400">
-                        <button className="hover:text-brand-600 flex items-center gap-0.5"><Copy className="w-3 h-3" /> 相似题</button>
-                        <button className="hover:text-brand-600 flex items-center gap-0.5"><AlertCircle className="w-3 h-3" /> 纠错</button>
-                        <button className="hover:text-brand-600 flex items-center gap-0.5"><Eye className="w-3 h-3" /> 详情</button>
-                      </div>
-                      <button onClick={() => toggle(q.id)} className={`h-7 px-3 rounded-lg text-xs font-medium border transition ${on ? 'bg-brand-50 border-brand-200 text-brand-600' : 'border-slate-200 text-slate-600 hover:border-brand-300 hover:text-brand-600'}`}>
-                        {on ? '已加入' : '加入试题栏'}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
+        )}
+        <button
+          onClick={() => setAiOpen(open => !open)}
+          className="w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg shadow-brand-500/30 flex flex-col items-center justify-center text-[10px]"
+        >
+          <Lightbulb className="w-6 h-6" />
+          智能组卷
+        </button>
       </div>
+    </div>
+  )
+}
 
-      {/* 悬浮试题栏 + 组卷工作台抽屉 */}
-      <QuestionCart
-        open={cartOpen}
-        onOpenChange={setCartOpen}
-        groups={groups}
-        onRemove={removeFromCart}
-        onClear={clearCart}
-        summary={
-          <div className="space-y-3">
-            <div>
-              <div className="text-xs text-slate-500 mb-1.5">排版模板</div>
-              <div className="flex gap-1.5">
-                {['作业排版', '考试排版'].map(t => (
-                  <button key={t} onClick={() => setTemplate(t)} className={`px-3 py-1.5 rounded-md text-xs transition ${template === t ? 'bg-brand-600 text-white font-medium' : 'bg-slate-50 text-slate-500 hover:bg-slate-100'}`}>{t}</button>
-                ))}
+function matchesMoreFilters(question, moreFilters) {
+  const checks = {
+    年份: value => question.source.includes(value),
+    地区: value => question.source.includes(value),
+    来源: value => question.source.includes(value),
+    能力维度: value => {
+      if (value === '计算能力') return question.type === '计算题' || question.knowledgePoints.some(point => point.includes('计算'))
+      if (value === '应用意识') return question.type === '应用题' || question.knowledgePoints.some(point => point.includes('应用') || point.includes('解决问题'))
+      if (value === '推理能力') return question.difficulty === '困难' || question.knowledgePoints.some(point => point.includes('推理') || point.includes('规律'))
+      return true
+    },
+  }
+
+  return Object.entries(moreFilters).every(([group, values]) => {
+    if (!values.length) return true
+    return values.some(value => checks[group]?.(value))
+  })
+}
+
+function SelectButton({ value }) {
+  return (
+    <button className="h-10 min-w-[150px] px-4 rounded-lg border border-slate-200 bg-white text-sm text-slate-800 flex items-center justify-between">
+      <span>{value}</span>
+      <ChevronDown className="w-4 h-4 text-slate-500" />
+    </button>
+  )
+}
+
+function FilterPanel({
+  activeScene,
+  activeType,
+  activeDifficulty,
+  moreOpen,
+  moreFilters,
+  onScene,
+  onType,
+  onDifficulty,
+  onToggleMoreOpen,
+  onToggleMoreFilter,
+}) {
+  return (
+    <div className="card px-4 py-3 space-y-3">
+      <FilterRow label="场景" options={sceneOptions} active={activeScene} onChange={onScene} />
+      <FilterRow label="题型" options={questionTypeOptions} active={activeType} onChange={onType} />
+      <FilterRow label="难度" options={difficultyOptions} active={activeDifficulty} onChange={onDifficulty} />
+      <div className="flex items-center gap-4 text-sm">
+        <span className="w-10 text-slate-500">更多</span>
+        {moreOptions.map(option => (
+          <button
+            key={option}
+            onClick={onToggleMoreOpen}
+            className={`h-7 px-3 rounded-md flex items-center gap-1 ${
+              moreFilters[option].length ? 'bg-brand-50 text-brand-600 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {option} <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          </button>
+        ))}
+        <button onClick={onToggleMoreOpen} className="ml-auto h-7 px-3 text-brand-600 hover:bg-brand-50 rounded-md">+ 多选</button>
+      </div>
+      {moreOpen && (
+        <div className="rounded-lg border border-brand-100 bg-brand-50/40 px-3 py-2 space-y-2">
+          {Object.entries(moreFilterGroups).map(([group, values]) => (
+            <div key={group} className="flex items-center gap-3 text-xs">
+              <span className="w-14 text-slate-500">{group}</span>
+              <div className="flex flex-wrap gap-2">
+                {values.map(value => {
+                  const active = moreFilters[group].includes(value)
+                  return (
+                    <button
+                      key={value}
+                      onClick={() => onToggleMoreFilter(group, value)}
+                      className={`h-6 px-2 rounded border ${
+                        active ? 'border-brand-300 bg-white text-brand-600 font-semibold' : 'border-transparent bg-white/60 text-slate-500 hover:bg-white'
+                      }`}
+                    >
+                      {value}
+                    </button>
+                  )
+                })}
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <Stat label="预计时长" value={`${totalMinutes} 分`} />
-              <Stat label="总分" value={totalScore} />
-              <Stat label="难度" value="中等" />
-            </div>
-          </div>
-        }
-        footer={
-          <div className="space-y-2">
-            <button onClick={goLayout} disabled={selectedQuestions.length === 0} className="btn-primary w-full h-10 disabled:opacity-40">
-              <LayoutGrid className="w-4 h-4" /> 去排版
-            </button>
-            <div className="grid grid-cols-3 gap-2">
-              <button className="btn-ghost h-9 text-xs"><Wand2 className="w-3.5 h-3.5" /> 智能组卷</button>
-              <button className="btn-ghost h-9 text-xs"><Hand className="w-3.5 h-3.5" /> 手动组卷</button>
-              <button className="btn-ghost h-9 text-xs"><Upload className="w-3.5 h-3.5" /> 导入题目</button>
-            </div>
-            <button className="w-full text-xs text-slate-500 hover:text-brand-600 flex items-center justify-center gap-1 pt-1"><Bookmark className="w-3.5 h-3.5" /> 保存为题篮</button>
-          </div>
-        }
-      />
-
-      {toast && (
-        <div className="fixed left-1/2 top-16 z-[60] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">✓ {toast}</div>
+          ))}
+        </div>
       )}
     </div>
   )
 }
 
-function Pill({ children }) {
-  return <span className="px-2.5 h-8 inline-flex items-center rounded-lg bg-slate-50 text-slate-600 text-sm">{children}</span>
-}
-
-function Stat({ label, value }) {
+function FilterRow({ label, options, active, onChange }) {
   return (
-    <div className="rounded-lg bg-slate-50 px-2 py-2 text-center">
-      <div className="text-[11px] text-slate-400">{label}</div>
-      <div className="text-sm font-semibold text-slate-800 mt-0.5">{value}</div>
+    <div className="flex items-center gap-4 text-sm">
+      <span className="w-10 text-slate-500">{label}</span>
+      {options.map(option => (
+        <button
+          key={option}
+          onClick={() => onChange(option)}
+          className={`h-7 px-3 rounded-md ${
+            active === option ? 'border border-brand-300 bg-brand-50 text-brand-600 font-semibold' : 'text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          {option}
+        </button>
+      ))}
     </div>
   )
 }
 
-function FilterRow({ label, options, value, onChange }) {
+function CatalogPanel({ selectedKnowledge, onSelect, catalogCounts }) {
+  const [expanded, setExpanded] = useState(() => new Set(['g5a-c3', 'g5a-c3-s2']))
+
+  const toggle = (id) => {
+    setExpanded(current => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-slate-400 w-9 shrink-0 text-sm">{label}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map(o => (
-          <button key={o} onClick={() => onChange(o)} className={`px-2.5 py-1 rounded text-xs transition ${value === o ? 'bg-brand-600 text-white font-medium' : 'text-slate-500 hover:bg-slate-100'}`}>{o}</button>
+    <aside className="card p-4 overflow-y-auto">
+      <div className="flex items-center gap-8 border-b border-slate-100 mb-3">
+        <button className="text-sm font-semibold text-brand-600 border-b-2 border-brand-600 pb-2">章节目录</button>
+        <button className="text-sm text-slate-500 pb-2">知识点</button>
+      </div>
+      <div className="space-y-1 text-sm">
+        {mathGrade5Catalog.map(chapter => {
+          const chapterOpen = expanded.has(chapter.id)
+          return (
+            <div key={chapter.id}>
+              <button onClick={() => toggle(chapter.id)} className="w-full h-8 flex items-center gap-2 text-left text-slate-700">
+                <NodeIcon open={chapterOpen} active={chapter.number === 3} />
+                <span className="flex-1">{chapter.number} {chapter.title}</span>
+                <span className="text-[11px] text-slate-400">{catalogCounts[chapter.id] ?? 0}</span>
+              </button>
+              {chapterOpen && (
+                <div className="ml-6 border-l border-slate-200 pl-3 space-y-1">
+                  {chapter.sections.map(section => {
+                    const sectionOpen = expanded.has(section.id) || section.title === '一个数除以小数'
+                    return (
+                      <div key={section.id}>
+                        <button onClick={() => toggle(section.id)} className="w-full h-8 flex items-center gap-2 text-left text-slate-600">
+                          <NodeIcon open={sectionOpen} active={section.title === '一个数除以小数'} small />
+                          <span className="truncate flex-1">{section.title}</span>
+                          <span className="text-[11px] text-slate-400">{catalogCounts[section.id] ?? 0}</span>
+                        </button>
+                        {sectionOpen && (
+                          <div className="ml-6 space-y-1">
+                            {section.knowledgePoints.map(point => (
+                              <button
+                                key={point}
+                                onClick={() => onSelect(point)}
+                                className={`w-full h-8 px-2 rounded-md text-left text-xs truncate ${
+                                  selectedKnowledge === point ? 'bg-brand-50 text-brand-600 font-semibold' : 'text-slate-500 hover:bg-slate-50'
+                                }`}
+                              >
+                                <span>{point}</span>
+                                <span className="float-right text-[11px] text-slate-400">{catalogCounts[point] ?? 0}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </aside>
+  )
+}
+
+function NodeIcon({ open, active, small }) {
+  return (
+    <span className={`${small ? 'w-4 h-4' : 'w-5 h-5'} rounded-full flex items-center justify-center text-[11px] ${
+      active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-400'
+    }`}>
+      {open ? '−' : '+'}
+    </span>
+  )
+}
+
+function QuestionCard({ question, displayNumber, selected, favorite, onToggleSelected, onToggleFavorite }) {
+  return (
+    <article className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm hover:border-brand-200 transition">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 w-5 h-5 rounded bg-brand-600 text-white text-xs font-semibold flex items-center justify-center">
+          {displayNumber}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-3">
+            <p className="text-sm leading-7 text-slate-800 flex-1">{question.content}</p>
+            <button onClick={onToggleFavorite} className={favorite ? 'text-amber-400' : 'text-slate-400 hover:text-amber-400'}>
+              <Star className={`w-5 h-5 ${favorite ? 'fill-amber-300' : ''}`} />
+            </button>
+          </div>
+
+          <div className="mt-2 flex items-center flex-wrap gap-2 text-xs">
+            <span className="px-2 py-1 rounded bg-slate-100 text-slate-500">来源：{question.source}</span>
+            <span className={`px-2 py-1 rounded ${difficultyStyle[question.difficulty]}`}>难度：{question.difficulty}</span>
+            <span className="px-2 py-1 rounded bg-slate-100 text-slate-500">知识点：{question.knowledgePoints.slice(0, 2).join('、')}</span>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+            <div className="flex items-center gap-4">
+              <span>2024年</span>
+              <span>湖南省</span>
+              <span>来自：{displayNumber % 2 ? '期中试卷' : '单元测试'}</span>
+            </div>
+            <div className="flex items-center gap-5">
+              {['相似题', '纠错', '详情', '收藏'].map(action => (
+                <button key={action} className="text-brand-600 hover:text-brand-700">{action}</button>
+              ))}
+              <button
+                onClick={onToggleSelected}
+                className={`h-8 px-3 rounded-md text-white font-semibold flex items-center gap-1 ${
+                  selected ? 'bg-slate-400 hover:bg-slate-500' : 'bg-brand-600 hover:bg-brand-700'
+                }`}
+              >
+                <CirclePlus className="w-4 h-4" /> {selected ? '已加入' : '加入试题栏'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function BasketPanel({ selectedCount, totalMinutes, totalScore, onClear }) {
+  const countCards = [
+    ['计算题', '4/6', 'text-brand-600 bg-blue-50'],
+    ['填空题', '2/4', 'text-emerald-600 bg-emerald-50'],
+    ['解答题', '2/3', 'text-violet-600 bg-violet-50'],
+  ]
+
+  return (
+    <aside className="card p-5 min-h-0 flex flex-col">
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="font-semibold text-slate-900">试题栏</h2>
+        <span className="text-sm text-slate-700">共 {selectedCount} 题</span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {countCards.map(([label, count, className]) => (
+          <div key={label} className={`rounded-lg px-3 py-3 text-center ${className}`}>
+            <div className="text-sm font-semibold">{label}</div>
+            <div className="mt-2 text-xl font-bold">{count}</div>
+          </div>
         ))}
       </div>
+
+      <div className="mt-6">
+        <div className="text-sm text-slate-500 mb-3">排版模板</div>
+        <div className="grid grid-cols-2 gap-3">
+          <button className="h-10 rounded-lg border border-brand-500 text-brand-600 bg-brand-50 font-semibold">作业排版</button>
+          <button className="h-10 rounded-lg border border-slate-200 text-slate-500 bg-white">考试排版</button>
+        </div>
+      </div>
+
+      <div className="mt-6 divide-y divide-slate-100 border-y border-slate-100">
+        <Metric icon={Clock3} label="预计时长" value={`${Math.max(28, totalMinutes)} 分钟`} />
+        <Metric icon={FileText} label="总分" value={Math.max(100, totalScore)} />
+        <Metric icon={Sparkles} label="难度" value="适中" accent="text-orange-500" />
+      </div>
+
+      <div className="mt-6 space-y-3">
+        <button className="btn-primary w-full h-12 text-base">去排版</button>
+        <button className="w-full h-11 rounded-lg bg-brand-50 text-brand-600 font-semibold hover:bg-brand-100">智能组卷</button>
+        <button className="w-full h-11 rounded-lg bg-brand-50 text-brand-600 font-semibold hover:bg-brand-100">手动组卷</button>
+        <button className="btn-ghost w-full h-11 text-brand-600 border-brand-200">
+          <Upload className="w-4 h-4" /> 导入题目
+        </button>
+      </div>
+
+      <div className="mt-auto pt-4 border-t border-slate-100 grid grid-cols-2 gap-3 text-sm">
+        <button onClick={onClear} className="h-10 text-slate-500 hover:text-rose-500 flex items-center justify-center gap-2">
+          <Trash2 className="w-4 h-4" /> 清空试题栏
+        </button>
+        <button className="h-10 text-slate-600 hover:text-brand-600 flex items-center justify-center gap-2">
+          <Bookmark className="w-4 h-4" /> 保存为题篮
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+function Metric({ icon: Icon, label, value, accent = 'text-slate-900' }) {
+  return (
+    <div className="h-14 flex items-center gap-3">
+      <Icon className="w-5 h-5 text-brand-500" />
+      <span className="text-sm text-slate-500">{label}</span>
+      <span className={`ml-auto text-sm font-bold ${accent}`}>{value}</span>
     </div>
   )
 }

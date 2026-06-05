@@ -65,6 +65,9 @@ class TextbookResource {
   final ImportStatus importStatus;
   final String? notes;
 
+  /// 自定义显示标题，覆盖按学科拼出的默认名（如「习近平学生读本」这类专题读本）。
+  final String? titleOverride;
+
   const TextbookResource({
     required this.id,
     this.resourceType = ResourceType.textbook,
@@ -85,10 +88,14 @@ class TextbookResource {
     this.licenseStatus = LicenseStatus.pending,
     this.importStatus = ImportStatus.pending,
     this.notes,
+    this.titleOverride,
   });
 
   /// 显示名称
   String get displayName {
+    if (titleOverride != null && titleOverride!.isNotEmpty) {
+      return titleOverride!;
+    }
     final editionSuffix = edition.isEmpty || edition == '2024版'
         ? ''
         : '（$edition）';

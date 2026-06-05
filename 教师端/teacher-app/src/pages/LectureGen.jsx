@@ -1,233 +1,316 @@
-﻿import { Link, useParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
-  ChevronRight, Sparkles, RefreshCw, Save, Download, Send, Plus, Search,
-  ClipboardList, ChevronDown, Edit3, BarChart3
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Folder,
+  HelpCircle,
+  Menu,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Target,
+  Upload,
+  Wand2
 } from 'lucide-react'
-import { getReviewContext, getErrorAnalysis } from '../data/homeworkStore.js'
 
-const CAUSE_COLORS = ['rose', 'amber', 'amber', 'sky', 'slate']
-const pillClass = (color) => color === 'rose' ? 'bg-rose-50 text-rose-600'
-  : color === 'amber' ? 'bg-amber-50 text-amber-700'
-  : color === 'sky' ? 'bg-sky-50 text-sky-600' : 'bg-slate-100 text-slate-500'
+const sourceMaterials = [
+  { title: '本次作业错因分析', desc: '基于班级整体批阅数据生成的错因分析', meta: '错因数：15', thumb: 'chart' },
+  { title: '典型错答', desc: '包含具有代表性的学生错误作答', meta: '例题数：12', thumb: 'answer' },
+  { title: '高频错题与变式题', desc: '错误率较高的题目及配套变式训练', meta: '题目数：8', thumb: 'list' },
+  { title: '优质答案', desc: '优秀学生的规范解答与解题思路', meta: '题目数：6', thumb: 'paper' }
+]
+
+const outlineSections = [
+  { no: '一', icon: Target, title: '讲评目标', lines: ['复习一元一次不等式的概念、解法及数轴表示；', '能正确解一元一次不等式并在数轴上表示；', '能识别并纠正常见错误，提高规范解题能力。'] },
+  { no: '二', icon: HelpCircle, title: '高频错因', lines: ['移项时变号错误（占比 36%）', '不等号方向理解错误（占比 24%）', '解集在数轴上表示不规范（占比 18%）', '合并同类项计算错误（占比 12%）'] },
+  { no: '三', icon: FileText, title: '典型例题', lines: ['精选典型错题 4 道，展示学生错误作答，分析错误原因，给出规范解法。'] },
+  { no: '四', icon: Wand2, title: '变式练习', lines: ['针对典型题进行变式训练，逐步提升难度，巩固解题方法。'] },
+  { no: '五', icon: BookOpen, title: '板书建议', lines: ['提供板书结构建议与关键步骤提示，便于课堂讲解与学生记录。'] },
+  { no: '六', icon: HelpCircle, title: '课堂追问', lines: ['设置 3-5 个思考问题，检验学生理解，促进深度思考与交流。'] }
+]
+
+const previewPages = ['讲评页 1', '讲评页 2', '讲评页 3', '讲评页 4', '讲评页 5']
 
 export default function LectureGen() {
-  const { pubId } = useParams()
-  const ctx = pubId ? getReviewContext(pubId) : null
-  const analysis = pubId ? getErrorAnalysis(pubId) : null
+  return (
+    <div className="min-h-full bg-[#f7faff] px-5 py-3">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-5">
+          <button className="rounded-lg p-2 text-slate-700 hover:bg-slate-100">
+            <Menu className="h-6 w-6" />
+          </button>
+          <div>
+            <div className="text-[24px] font-bold tracking-tight text-slate-950">T14 讲评材料生成</div>
+            <div className="mt-4 flex items-center gap-2 text-sm text-slate-500">
+              <Link to="/review" className="hover:text-brand-600">作业批阅</Link>
+              <ChevronRight className="h-3.5 w-3.5" />
+              <span className="text-slate-700">讲评材料生成</span>
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-[300px] items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-400">
+            <Search className="h-4 w-4" />
+            搜索课件、试题、学生
+          </div>
+          <button className="btn-ghost h-9"><HelpCircle className="h-4 w-4" /> 使用帮助</button>
+          <button className="btn-ghost h-9"><FileText className="h-4 w-4" /> 生成记录</button>
+        </div>
+      </div>
 
-  if (!ctx || !analysis) {
+      <div className="grid grid-cols-[390px_minmax(620px,1fr)_360px] gap-4">
+        <aside className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+              来源选择
+              <HelpCircle className="h-4 w-4 text-slate-400" />
+            </div>
+          </div>
+          <div className="mb-4 text-sm text-slate-600">已选择 4 项（可多选）</div>
+
+          <div className="space-y-3">
+            {sourceMaterials.map((item) => (
+              <SourceCard key={item.title} item={item} />
+            ))}
+          </div>
+
+          <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4 text-sm">
+            <div className="mb-3 font-semibold text-slate-900">作业信息</div>
+            <InfoLine label="作业名称：" value="8.2 一元一次不等式（第1课时）" />
+            <InfoLine label="布置班级：" value="初二（3）班" />
+            <InfoLine label="提交人数：" value="45/45" />
+            <InfoLine label="批阅时间：" value="2026-05-15 10:30" />
+          </div>
+        </aside>
+
+        <main className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="text-lg font-semibold text-slate-900">生成的讲评提纲（预览）</div>
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+              <Sparkles className="h-4 w-4 text-brand-500" />
+              内容由 AI 生成，仅供参考
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white px-7 py-4">
+            <h1 className="mb-4 text-center text-[26px] font-bold text-brand-700">一元一次不等式讲评提纲</h1>
+            <div className="space-y-0">
+              {outlineSections.map((section) => (
+                <OutlineSection key={section.no} section={section} />
+              ))}
+            </div>
+            <div className="mt-2 text-right text-sm text-slate-500">1 / 5</div>
+          </div>
+
+          <div className="mt-3 rounded-2xl border border-slate-200 bg-white px-5 py-2">
+            <div className="flex items-center gap-3">
+              <button className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <div className="grid flex-1 grid-cols-5 gap-4">
+                {previewPages.map((page, index) => (
+                  <div key={page} className="text-center">
+                    <div className={`mx-auto mb-2 aspect-[4/3] w-full max-w-[112px] rounded-lg border bg-white p-2 ${index === 0 ? 'border-brand-500 ring-2 ring-brand-100' : 'border-slate-200'}`}>
+                      <div className="mb-1 h-2 w-12 rounded bg-brand-100" />
+                      <div className="space-y-1">
+                        <div className="h-1.5 rounded bg-slate-100" />
+                        <div className="h-1.5 rounded bg-slate-100" />
+                        <div className="h-1.5 w-2/3 rounded bg-slate-100" />
+                      </div>
+                    </div>
+                    <span className="text-sm text-slate-700">{page}</span>
+                  </div>
+                ))}
+              </div>
+              <button className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500">
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <aside className="space-y-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-4 text-lg font-semibold text-slate-900">生成设置</div>
+            <SelectLine label="讲评时长" value="20 分钟" />
+            <div className="mt-4">
+              <div className="mb-2 text-sm text-slate-700">难度侧重</div>
+              <div className="grid grid-cols-3 overflow-hidden rounded-lg border border-slate-200 text-sm">
+                <button className="bg-brand-50 py-2 font-medium text-brand-600">基础为主</button>
+                <button className="border-l border-slate-200 py-2 text-slate-500">均衡</button>
+                <button className="border-l border-slate-200 py-2 text-slate-500">提升为主</button>
+              </div>
+            </div>
+            <div className="mt-4">
+              <div className="mb-2 text-sm text-slate-700">分层讲评（按学生水平）</div>
+              <CheckLine label="A 层（学优）" />
+              <CheckLine label="B 层（中等）" />
+              <CheckLine label="C 层（待提升）" />
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <SwitchLine label="是否生成变式题" />
+              <SwitchLine label="是否加入校本资源" />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 text-lg font-semibold text-slate-900">AI 质量检查</div>
+            <CheckLine label="覆盖知识点完整" hint />
+            <CheckLine label="引用学生案例（已隐去姓名）" hint />
+            <CheckLine label="隐去学生姓名与班级信息" hint />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <button className="btn-primary h-12 w-full text-base">
+              <Sparkles className="h-5 w-5" /> 一键生成讲评提纲
+            </button>
+            <button className="mt-3 h-10 w-full rounded-xl border border-slate-200 bg-white text-slate-700">
+              <RefreshCw className="mr-2 inline h-4 w-4" /> 重新生成
+            </button>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button className="h-20 rounded-xl border border-slate-200 bg-white text-brand-600">
+                <Upload className="mx-auto mb-2 h-6 w-6" />
+                导出课件
+              </button>
+              <button className="h-20 rounded-xl border border-slate-200 bg-white text-brand-600">
+                <Folder className="mx-auto mb-2 h-6 w-6" />
+                保存到校本资源
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function SourceCard({ item }) {
+  return (
+    <div className="grid grid-cols-[28px_100px_1fr] gap-3 rounded-xl border border-slate-200 bg-white p-3">
+      <div className="pt-1">
+        <span className="flex h-6 w-6 items-center justify-center rounded bg-brand-600 text-white">
+          <Check className="h-4 w-4" />
+        </span>
+      </div>
+      <div className="h-[72px] rounded-lg border border-slate-200 bg-slate-50 p-2">
+        <SourceThumb type={item.thumb} />
+      </div>
+      <div className="min-w-0 py-1">
+        <div className="font-semibold text-slate-900">{item.title}</div>
+        <div className="mt-1 text-sm leading-5 text-slate-600">{item.desc}</div>
+        <div className="mt-1 text-sm text-slate-600">{item.meta}</div>
+      </div>
+    </div>
+  )
+}
+
+function SourceThumb({ type }) {
+  if (type === 'chart') {
     return (
-      <div className="h-[calc(100vh-64px)] flex flex-col items-center justify-center text-center">
-        <ClipboardList className="w-12 h-12 text-slate-300 mb-3" />
-        <div className="text-slate-700 font-medium">请从作业列表进入讲评</div>
-        <div className="text-xs text-slate-400 mt-1">在「作业 · 待讲评」中点击某个班级的「讲评」</div>
-        <Link to="/homework" className="btn-primary h-9 px-5 mt-4">去作业列表</Link>
+      <div className="flex h-full items-end justify-center gap-2">
+        <span className="h-8 w-5 rounded bg-brand-500" />
+        <span className="h-12 w-5 rounded bg-rose-400" />
+        <span className="h-6 w-5 rounded bg-amber-400" />
       </div>
     )
   }
-
-  const topCauses = analysis.causes.slice(0, 5).map((c, i) => ({ ...c, color: CAUSE_COLORS[i] || 'slate' }))
-  const hardQuestions = [...analysis.byQuestion].sort((a, b) => a.accuracy - b.accuracy).slice(0, 3)
-  const sections = [
-    { idx: '1', title: '错因分析概述', sub: `班级正确率 ${analysis.correctRate}%`, active: true },
-    { idx: '2', title: '典型错题展示', sub: `${hardQuestions.length} 道高频错题、含解析` },
-    { idx: '3', title: '专项讲解', sub: topCauses[0]?.name || '核心知识点' },
-    { idx: '4', title: '巩固练习', sub: '10 道分层练习' },
-    { idx: '5', title: '课后小结', sub: '关键概念回顾' }
-  ]
-  const slides = sections.map((s, i) => ({ n: i + 1, title: s.title }))
-    .concat({ n: sections.length + 1, title: '分层任务' })
-
-  return (
-    <div className="p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="text-xs text-slate-500 flex items-center gap-1.5">
-          <Link to="/homework" className="hover:text-brand-600">作业</Link>
-          <ChevronRight className="w-3 h-3" />
-          <span className="text-slate-700">讲评生成 · {ctx.name} · {ctx.className}</span>
-          <Link to={`/error-analysis/${pubId}`} className="ml-3 text-brand-600 hover:underline flex items-center gap-1">
-            <BarChart3 className="w-3.5 h-3.5" /> 查看错因分析
-          </Link>
-        </div>
-        <div className="flex gap-2">
-          <button className="btn-ghost h-8"><Save className="w-3 h-3" /> 保存草稿</button>
-          <button className="btn-ghost h-8"><Download className="w-3 h-3" /> 导出 PPTX</button>
-          <button className="btn-primary h-8"><Send className="w-3 h-3" /> 发送至课堂</button>
-        </div>
+  if (type === 'answer') {
+    return (
+      <div className="space-y-2 text-[10px] text-slate-400">
+        <div className="h-2 w-16 rounded bg-slate-200" />
+        <div className="h-2 w-20 rounded bg-slate-200" />
+        <div className="h-2 w-14 rounded bg-rose-200" />
+        <div className="h-2 w-24 rounded bg-slate-200" />
       </div>
-
-      <div className="grid grid-cols-[260px_1fr_320px] gap-4">
-        {/* 左侧 大纲 */}
-        <div className="card p-3 flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-semibold text-slate-800">大纲结构</span>
-            <button className="btn-ghost h-7 text-xs"><RefreshCw className="w-3 h-3" /> 重新生成</button>
+    )
+  }
+  if (type === 'list') {
+    return (
+      <div className="space-y-2">
+        {[1, 2, 3, 4].map((item) => (
+          <div key={item} className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-sm bg-brand-400" />
+            <span className="h-2 flex-1 rounded bg-slate-200" />
           </div>
-          <div className="space-y-2">
-            {sections.map(s => (
-              <div key={s.idx} className={`p-2 rounded-md cursor-pointer flex items-start gap-2 ${s.active ? 'bg-brand-50 border border-brand-200' : 'hover:bg-slate-50 border border-transparent'}`}>
-                <span className={`w-5 h-5 rounded text-[10px] flex items-center justify-center font-bold ${s.active ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-600'}`}>{s.idx}</span>
-                <div className="flex-1 min-w-0">
-                  <div className={`text-sm ${s.active ? 'text-brand-700 font-medium' : 'text-slate-700'}`}>{s.title}</div>
-                  <div className="text-[10px] text-slate-400">{s.sub}</div>
-                </div>
-                {s.active && <Edit3 className="w-3 h-3 text-brand-500 mt-1" />}
-              </div>
-            ))}
-          </div>
-          <button className="mt-3 h-9 border border-dashed border-brand-300 text-brand-600 rounded text-sm flex items-center justify-center gap-1 hover:bg-brand-50">
-            <Plus className="w-3.5 h-3.5" /> 添加章节
-          </button>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <div className="h-2 w-16 rounded bg-slate-200" />
+      <div className="h-2 w-20 rounded bg-slate-200" />
+      <div className="h-2 w-12 rounded bg-slate-200" />
+      <div className="mt-3 h-2 w-24 rounded bg-slate-200" />
+    </div>
+  )
+}
 
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <div className="text-xs text-slate-500 mb-2">数据源 (4)</div>
-            <SourceTag icon="📊" label={`错因分析 · ${ctx.className}`} sub="·数据·" />
-            <SourceTag icon="📋" label={`本次作业 · ${ctx.name}`} sub="·题库·" />
-            <SourceTag icon="📚" label="校本资源 - 小数除法" sub="·课件·" />
-            <SourceTag icon="📝" label="教研组共享 - 讲解" sub="·素材·" />
-          </div>
-        </div>
-
-        {/* 中间 编辑器 */}
-        <div className="card p-4 flex flex-col">
-          <div className="flex items-center justify-between mb-3 text-sm">
-            <span className="font-semibold text-slate-800">第 1 节：错因分析概述</span>
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <button className="hover:text-brand-600">B</button>
-              <button className="hover:text-brand-600 italic">I</button>
-              <button className="hover:text-brand-600 underline">U</button>
-              <button className="hover:text-brand-600">∑</button>
-              <button className="hover:text-brand-600">≡</button>
-            </div>
-          </div>
-
-          <div className="bg-slate-50 rounded-lg border border-slate-100 p-6 flex-1 overflow-y-auto">
-            <div className="bg-white rounded-md shadow-soft p-6 max-w-[640px] mx-auto">
-              <h2 className="text-xl font-bold text-slate-800 mb-1">{ctx.name} · 错因分析概述</h2>
-              <div className="text-xs text-slate-400 mb-3">{ctx.className} · 提交 {analysis.submitted}/{ctx.roster} 人</div>
-              <p className="text-sm text-slate-700 mb-3">本次作业班级正确率为 <strong className="text-brand-600">{analysis.correctRate}%</strong>，主要错因如下：</p>
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                {topCauses.length === 0 && <span className="text-xs text-slate-400">暂无错误数据</span>}
-                {topCauses.map((p, i) => (
-                  <span key={i} className={`pill ${pillClass(p.color)}`}>{p.name} ({p.n}人)</span>
-                ))}
-              </div>
-
-              <h3 className="text-base font-semibold text-slate-800 mt-4 mb-2">关键问题点</h3>
-              <ol className="text-sm text-slate-700 space-y-1.5 list-decimal pl-5">
-                {topCauses.slice(0, 3).map((c, i) => (
-                  <li key={i}>{c.name}（{c.pct}% 的提交学生出现）</li>
-                ))}
-                {topCauses.length === 0 && <li>本次作业整体掌握良好，无显著共性错误。</li>}
-              </ol>
-
-              <h3 className="text-base font-semibold text-slate-800 mt-4 mb-2">高频错题</h3>
-              <ul className="text-sm text-slate-700 space-y-1.5 list-disc pl-5">
-                {hardQuestions.map((q, i) => (
-                  <li key={i}>第{analysis.byQuestion.findIndex(x => x.id === q.id) + 1}题（{q.kp}）：正确率 {q.accuracy}%</li>
-                ))}
-              </ul>
-
-              <div className="mt-5 border-t border-slate-100 pt-3">
-                <span className="pill bg-violet-50 text-violet-600">AI 建议</span>
-                <span className="text-xs text-slate-500 ml-2">建议针对「{topCauses[0]?.name || '核心知识点'}」插入竖式分步动画，帮助学生直观理解。</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 缩略图 */}
-          <div className="mt-3 grid grid-cols-6 gap-2">
-            {slides.map(sl => (
-              <div key={sl.n} className={`relative ${sl.n === 1 ? 'ring-2 ring-brand-500' : 'border border-slate-200'} rounded bg-white aspect-[16/9] flex items-center justify-center text-[10px] text-slate-400 overflow-hidden`}>
-                <span className="absolute top-0.5 left-1 text-[9px] text-slate-400">{sl.n}</span>
-                <span className="px-2 text-center">{sl.title}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* 右侧 配置 */}
-        <div className="card p-4 flex flex-col gap-4 overflow-y-auto">
-          <div>
-            <div className="text-sm font-semibold text-slate-800 mb-2">讲评内容设置</div>
-            <Field label="模板" value="错因讲评（图文 + 重点突出）" />
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              <Field label="时长" value="20 分钟" mini />
-              <Field label="语言" value="中文" mini />
-            </div>
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-slate-800 mb-2">内容控制</div>
-            <Toggle label="自动插入解题步骤" sub="提取标准解题步骤" on />
-            <Toggle label="包含分层讲评" sub="按 A/B/C 层匹配讲评内容" on />
-            <Toggle label="生成微课视频脚本" sub="可一键生成视频脚本" />
-            <Toggle label="自动配套巩固练习" sub="生成 10 题课后练" on />
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-slate-800 mb-2 flex items-center justify-between">
-              针对错因 <button className="text-xs text-brand-600 hover:underline flex items-center gap-1"><Search className="w-3 h-3" /> 关联错因卡</button>
-            </div>
-            <div className="space-y-1.5 text-xs">
-              {topCauses.length === 0 && <div className="text-slate-400">本次作业暂无共性错因</div>}
-              {topCauses.map((p, i) => (
-                <label key={i} className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" defaultChecked={i < 3} className="accent-brand-600" />
-                  <span className="text-slate-700 flex-1">{p.name}</span>
-                  <span className="text-slate-400">{p.n}人</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-slate-800 mb-2">教研协同</div>
-            <Toggle label="共享至教研组" sub="教研组成员可查看与编辑" />
-            <Toggle label="加入校本资源库" sub="加入学校共享资源库" />
-          </div>
-
-          <button className="btn-primary mt-auto"><Sparkles className="w-3.5 h-3.5" /> 重新生成讲评</button>
-          <div className="text-xs text-emerald-600 text-center -mt-2">✓ 已保存</div>
-        </div>
+function OutlineSection({ section }) {
+  const Icon = section.icon
+  return (
+    <div className="grid grid-cols-[34px_1fr] gap-3 border-b border-dashed border-slate-200 py-2.5 last:border-b-0">
+      <div className="flex h-7 w-7 items-center justify-center rounded-full text-brand-600">
+        <Icon className="h-6 w-6" />
+      </div>
+      <div>
+        <div className="mb-1.5 text-base font-bold text-brand-700">{section.no}、{section.title}</div>
+        <ul className="space-y-1 text-sm leading-5 text-slate-800">
+          {section.lines.map((line) => (
+            <li key={line} className={section.lines.length > 1 ? 'list-decimal ml-5' : ''}>
+              {section.lines.length > 1 ? `${line}` : line}
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   )
 }
 
-function SourceTag({ icon, label, sub }) {
+function InfoLine({ label, value }) {
   return (
-    <div className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-slate-50 cursor-pointer text-xs">
-      <span>{icon}</span>
-      <span className="flex-1 text-slate-700">{label}</span>
-      <span className="text-slate-400 text-[10px]">{sub}</span>
+    <div className="mb-2 flex text-sm last:mb-0">
+      <span className="w-20 text-slate-500">{label}</span>
+      <span className="flex-1 text-slate-800">{value}</span>
     </div>
   )
 }
 
-function Field({ label, value, mini }) {
+function SelectLine({ label, value }) {
   return (
-    <div>
-      <div className="text-xs text-slate-500 mb-1">{label}</div>
-      <button className={`w-full ${mini ? 'h-8' : 'h-9'} px-3 rounded-md border border-slate-200 bg-white text-sm text-slate-700 flex items-center justify-between`}>
-        <span className="truncate">{value}</span>
-        <ChevronDown className="w-3 h-3 text-slate-400" />
+    <label className="grid grid-cols-[82px_1fr] items-center gap-3 text-sm">
+      <span className="text-slate-700">{label}</span>
+      <button className="flex h-10 items-center justify-between rounded-lg border border-slate-200 bg-white px-3 text-slate-700">
+        {value}
+        <ChevronDown className="h-4 w-4 text-slate-400" />
       </button>
-    </div>
+    </label>
   )
 }
 
-function Toggle({ label, sub, on }) {
+function CheckLine({ label, hint }) {
   return (
-    <div className="flex items-start gap-2 py-1.5">
-      <div className="flex-1">
-        <div className="text-sm text-slate-700">{label}</div>
-        <div className="text-[10px] text-slate-400 mt-0.5">{sub}</div>
-      </div>
-      <div className={`relative w-9 h-5 rounded-full transition mt-0.5 ${on ? 'bg-brand-500' : 'bg-slate-300'}`}>
-        <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition ${on ? 'left-[18px]' : 'left-0.5'}`} />
-      </div>
-    </div>
+    <label className="mb-2.5 flex items-center gap-2 text-sm text-slate-700 last:mb-0">
+      <span className="flex h-5 w-5 items-center justify-center rounded bg-brand-600 text-white">
+        <Check className="h-3.5 w-3.5" />
+      </span>
+      <span>{label}</span>
+      {hint && <HelpCircle className="h-3.5 w-3.5 text-slate-400" />}
+    </label>
   )
 }
 
+function SwitchLine({ label }) {
+  return (
+    <div className="mb-3 flex items-center justify-between text-sm text-slate-700 last:mb-0">
+      <span>{label}</span>
+      <span className="relative h-7 w-12 rounded-full bg-brand-600">
+        <span className="absolute right-1 top-1 h-5 w-5 rounded-full bg-white" />
+      </span>
+    </div>
+  )
+}

@@ -8,29 +8,22 @@ const titleMap = {
   '/dictation': { code: 'T06', name: '听写配置' },
   '/quiz': { code: 'T07', name: '随堂练配置' },
   '/homework': { code: 'T09', name: '作业' },
-  '/homework/select': { code: '', name: '作业 / 选题' },
-  '/homework/layout': { code: '', name: '作业 / 排版' },
+  '/homework/select': { code: '', name: '作业选题' },
+  '/homework/layered': { code: 'T10', name: '分层发布确认' },
   '/question-bank': { code: 'T11', name: '智能题库' },
-  '/review': { code: 'T12', name: '作业 / 批阅' },
-  '/error-analysis': { code: 'T13', name: '作业 / 错因分析' },
-  '/lecture-gen': { code: 'T14', name: '作业 / 讲评生成' },
+  '/review': { code: 'T12', name: '作业批阅' },
+  '/error-analysis': { code: 'T13', name: '错因分析' },
+  '/lecture-gen': { code: 'T14', name: '讲评材料生成' },
   '/analytics': { code: 'T15', name: '学情看板' },
   '/school-resource': { code: 'T16', name: '校本资源' }
-}
-
-function lookupTitle(pathname) {
-  if (titleMap[pathname]) return titleMap[pathname]
-  // 带参数路由（如 /review/:pubId）按前缀匹配
-  const prefix = Object.keys(titleMap)
-    .filter(key => pathname.startsWith(key + '/'))
-    .sort((a, b) => b.length - a.length)[0]
-  return prefix ? titleMap[prefix] : { code: '', name: '' }
 }
 
 export default function TopBar() {
   const location = useLocation()
   const navigate = useNavigate()
-  const info = lookupTitle(location.pathname)
+  const info = titleMap[location.pathname] || { code: '', name: '' }
+  const isHome = location.pathname === '/home'
+  const showContextFilters = isHome || location.pathname === '/courseware'
 
   return (
     <header className="h-16 bg-white border-b border-slate-100 flex items-center px-6 shrink-0 relative">
@@ -40,6 +33,20 @@ export default function TopBar() {
           {info.name}
         </div>
       </div>
+
+      {showContextFilters && (
+        <div className="ml-10 flex items-center gap-4">
+          {['光明中学', '初二（3）班', '数学'].map(item => (
+            <button
+              key={item}
+              className="h-9 min-w-[104px] px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 flex items-center justify-between gap-3"
+            >
+              {item}
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="absolute left-1/2 -translate-x-1/2 w-full max-w-[420px] px-6">
         <div className="relative">
