@@ -22,8 +22,6 @@ export default function TopBar() {
   const location = useLocation()
   const navigate = useNavigate()
   const info = titleMap[location.pathname] || { code: '', name: '' }
-  const isHome = location.pathname === '/home'
-  const showContextFilters = isHome || location.pathname === '/courseware'
 
   return (
     <header className="h-16 bg-white border-b border-slate-100 flex items-center px-6 shrink-0 relative">
@@ -33,20 +31,6 @@ export default function TopBar() {
           {info.name}
         </div>
       </div>
-
-      {showContextFilters && (
-        <div className="ml-10 flex items-center gap-4">
-          {['光明中学', '初二（3）班', '数学'].map(item => (
-            <button
-              key={item}
-              className="h-9 min-w-[104px] px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 flex items-center justify-between gap-3"
-            >
-              {item}
-              <ChevronDown className="w-4 h-4 text-slate-400" />
-            </button>
-          ))}
-        </div>
-      )}
 
       <div className="absolute left-1/2 -translate-x-1/2 w-full max-w-[420px] px-6">
         <div className="relative">

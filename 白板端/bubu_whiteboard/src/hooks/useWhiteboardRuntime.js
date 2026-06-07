@@ -1236,7 +1236,7 @@ function reducer(state, event) {
     case 'OPEN_STRIP_PANEL': {
       const panelId = normalizeStripPanelId(event.panelId)
       const panel = runtimeStripPanels.find((item) => item.id === panelId) ?? runtimeStripPanels[0]
-      const opensMoreTool = panel.id === 'more'
+      const opensMoreTool = false
       return withFeedback({
         ...state,
         ballOpen: false,
@@ -1960,6 +1960,16 @@ function reducer(state, event) {
           lastSyncedAt: new Date().toISOString(),
         },
       }, 'SYNC_PAGE')
+    case 'TEXTBOOK_SET_PAGE':
+      return {
+        ...state,
+        textbookState: {
+          ...state.textbookState,
+          pageNumber: Math.max(1, Number(event.pageNumber) || state.textbookState?.pageNumber || 1),
+          lastSyncState: 'synced',
+          lastSyncedAt: new Date().toISOString(),
+        },
+      }
     case 'TEXTBOOK_CHANGE_SUBJECT':
       return withFeedback({
         ...state,

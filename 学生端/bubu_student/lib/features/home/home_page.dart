@@ -13,7 +13,7 @@ import 'widgets/user_header.dart';
 ///
 /// 与 `学生端原型图/S01_学生端主页.png` 完全对齐：
 ///   - 顶部用户信息 + 状态胶囊 + 课表
-///   - 当前课程大卡（左信息 + 右插画/查看课前资料）
+///   - 当前课程大卡（左信息 + 右插画）
 ///   - 5 个快捷入口（电子课本 / 课堂笔记 / 作业 / 错题本 / 课件查看）
 ///
 /// 布局策略：用 `spaceBetween` 把三段内容均匀分布到可用高度，避免
@@ -54,18 +54,15 @@ class HomePage extends StatelessWidget {
             ),
             BubuEntrance(
               delay: AppMotion.stagger,
-              child: CurrentClassCard(
-                info: MockData.currentClass,
-                onViewMaterials: onCoursewareTap,
-              ),
+              child: CurrentClassCard(info: MockData.currentClass),
             ),
             BubuEntrance(
               delay: const Duration(milliseconds: 140),
               child: HomeShortcutGrid(
                 shortcuts: MockData.shortcuts,
                 onTap: (shortcut) {
-                  switch (shortcut.title) {
-                    case '电子课本':
+                  switch (shortcut.type) {
+                    case HomeShortcutType.textbook:
                       if (onTextbookTap != null) {
                         onTextbookTap!();
                       } else {
@@ -76,13 +73,13 @@ class HomePage extends StatelessWidget {
                           ),
                         );
                       }
-                    case '课件查看':
+                    case HomeShortcutType.courseware:
                       onCoursewareTap?.call();
-                    case '作业':
+                    case HomeShortcutType.homework:
                       onHomeworkTap?.call();
-                    case '错题本':
+                    case HomeShortcutType.wrongBook:
                       onWrongBookTap?.call();
-                    case '课堂笔记':
+                    case HomeShortcutType.notes:
                       if (onNotesTap != null) {
                         onNotesTap!();
                       } else {
@@ -93,13 +90,6 @@ class HomePage extends StatelessWidget {
                           ),
                         );
                       }
-                    default:
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${shortcut.title} 功能即将上线'),
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
                   }
                 },
               ),

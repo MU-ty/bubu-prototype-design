@@ -1,76 +1,108 @@
-import { X, ArrowLeftRight, UserPlus, LogOut } from 'lucide-react'
+import { useState } from 'react'
+import {
+  X,
+  ArrowLeftRight,
+  UserPlus,
+  LogOut,
+  CalendarDays,
+  ShieldCheck,
+} from 'lucide-react'
 import { teacherAccountData } from '../data/whiteboardModel.js'
 
-// W00B05 登录头像弹窗（深色：切换教师账号）
+// W00B05 教师账号弹窗：当前账号展示与账号切换在同一小窗内完成。
 export default function TeacherAccountPopover({ data = teacherAccountData, uiState = {}, callbacks = {} }) {
   const d = data
-  const isRuntime = uiState.source === 'runtime'
   const currentAvatar = d.current.avatar ?? d.current.name?.[0] ?? '师'
-  const loginForm = d.loginForm ?? {}
   const loggedOut = uiState.loginState === 'logged-out'
+  const [panel, setPanel] = useState('overview')
+  const [subjectName = '数学', className = ''] = String(d.current.info ?? '').split(/\s*[·|]\s*/)
+
+  const handleSwitchTeacher = (teacherId) => {
+    callbacks.onSwitchTeacher?.(teacherId)
+    setPanel('overview')
+  }
+
+  const handleAddTeacher = () => {
+    callbacks.onAddTeacher?.()
+    setPanel('overview')
+  }
+
+  const handleLogout = () => {
+    callbacks.onLogout?.()
+    setPanel('overview')
+  }
+
   return (
-    <div className="wb-popover wb-popover--dark wb-account" data-runtime-source={uiState.source}>
+    <div className="wb-popover wb-popover--dark wb-account" data-runtime-source={uiState.source} data-account-panel={panel}>
       <header className="wb-dark-head">
-        <strong>教师账号</strong>
+        <div>
+          <strong>教师账号</strong>
+          <small>账号与课表同步</small>
+        </div>
         <button type="button" className="wb-pop-close" data-action="closeTeacherAccount" onClick={() => callbacks.onClose?.()}><X aria-hidden="true" /></button>
       </header>
 
-      <div className="wb-acc-current">
+      <section className="wb-acc-hero">
         <span className="wb-acc-avatar">{currentAvatar}</span>
         <div className="wb-acc-cur-info">
-          <strong>{d.current.name} · {d.current.info} <span className={`wb-acc-badge${loggedOut ? ' is-out' : ''}`}>{loggedOut ? '未登录' : '已登录'}</span></strong>
-          <small>{d.current.lesson}</small>
+          <div className="wb-acc-name-line">
+            <strong>{d.current.name}</strong>
+            <span className={`wb-acc-badge${loggedOut ? ' is-out' : ''}`}>{loggedOut ? '未登录' : '已登录'}</span>
+          </div>
+          <small>{d.current.info}</small>
+          <p>当前科目：{subjectName}</p>
         </div>
+      </section>
+
+      <div className="wb-acc-tabs" role="tablist" aria-label="教师账号操作">
+        <button type="button" className={panel === 'overview' ? 'is-active' : ''} onClick={() => setPanel('overview')}>当前账号</button>
+        <button type="button" className={panel === 'switch' ? 'is-active' : ''} onClick={() => setPanel('switch')}>切换账号</button>
       </div>
 
-      {isRuntime && (
-        <div className="wb-acc-login" data-login-state={uiState.loginState ?? 'logged-in'}>
-          <label>
-            <span>教师端账号</span>
-            <input
-              value={loginForm.account ?? ''}
-              onChange={(event) => callbacks.onLoginFieldChange?.('account', event.target.value)}
-              placeholder="请输入教师端账号"
-            />
-          </label>
-          <label>
-            <span>密码</span>
-            <input
-              value={loginForm.password ?? ''}
-              onChange={(event) => callbacks.onLoginFieldChange?.('password', event.target.value)}
-              placeholder="首次登录需要密码"
-              type="password"
-            />
-          </label>
-          <button type="button" onClick={() => callbacks.onLoginSubmit?.()}>登录并同步课表</button>
-          {uiState.loginState === 'login-form-error' && <small className="wb-acc-error">请输入账号和密码</small>}
-        </div>
+      {panel === 'overview' && (
+        <section className="wb-acc-panel wb-acc-overview">
+          <div className="wb-acc-status-card">
+            <span><CalendarDays aria-hidden="true" /> 授课科目</span>
+            <strong>{subjectName}</strong>
+            <small>{className || '课表已同步'}</small>
+          </div>
+          <div className="wb-acc-overview-actions">
+            <button type="button" onClick={() => setPanel('switch')}><ArrowLeftRight aria-hidden="true" /> 切换账号</button>
+            <button type="button" className="wb-acc-logout" onClick={handleLogout}><LogOut aria-hidden="true" /> 退出账号</button>
+          </div>
+        </section>
       )}
 
-      {isRuntime && d.cloudSummary && (
-        <div className="wb-acc-sync-summary">
-          <strong>云空间已同步</strong>
-          <span>{d.cloudSummary.latestCourseware}</span>
-          <small>课件 {d.cloudSummary.courseware} · 作业 {d.cloudSummary.homework} · 课堂记录 {d.cloudSummary.records}</small>
-        </div>
+      {panel === 'switch' && (
+        <section className="wb-acc-panel wb-acc-switch-panel">
+          <div className="wb-acc-panel-head">
+            <span><ArrowLeftRight aria-hidden="true" /> 账号切换</span>
+            <small>在这个小窗内完成切换，不离开当前课堂</small>
+          </div>
+          <div className="wb-acc-current-row">
+            <span className="wb-acc-avatar sm">{currentAvatar}</span>
+            <div>
+              <strong>{d.current.name}</strong>
+              <small>{d.current.info}</small>
+            </div>
+            <em>当前</em>
+          </div>
+          <div className="wb-acc-other-list">
+            {d.others.map((teacher) => (
+              <button key={teacher.id ?? teacher.name} type="button" className="wb-acc-other" onClick={() => handleSwitchTeacher(teacher.id ?? teacher.name)}>
+                <span className="wb-acc-avatar sm">{teacher.name[0]}</span>
+                <span className="wb-acc-other-name">{teacher.name} · {teacher.subject}</span>
+                <b>切换</b>
+              </button>
+            ))}
+          </div>
+          <div className="wb-acc-actions">
+            <button type="button" onClick={handleAddTeacher}><UserPlus aria-hidden="true" /> 添加教师账号</button>
+            <button type="button" className="wb-acc-logout" onClick={handleLogout}><LogOut aria-hidden="true" /> 退出账号</button>
+          </div>
+          <footer className="wb-acc-foot"><ShieldCheck aria-hidden="true" /> 切换后自动同步账号课表</footer>
+        </section>
       )}
-
-      <div className="wb-acc-actions">
-        <button type="button" onClick={() => callbacks.onSwitchRequest?.()}><ArrowLeftRight aria-hidden="true" /> 切换账号</button>
-        <button type="button" onClick={() => callbacks.onAddTeacher?.()}><UserPlus aria-hidden="true" /> 添加教师账号</button>
-        <button type="button" className="wb-acc-logout" onClick={() => callbacks.onLogout?.()}><LogOut aria-hidden="true" /> 退出登录</button>
-      </div>
-
-      <small className="wb-cc-label">其他账号</small>
-      {d.others.map((o) => (
-        <div key={o.name} className="wb-acc-other">
-          <span className="wb-acc-avatar sm">{o.name[0]}</span>
-          <span className="wb-acc-other-name">{o.name} · {o.subject}</span>
-          <button type="button" className="wb-btn-switch" onClick={() => callbacks.onSwitchTeacher?.(o.id ?? o.name)}>切换</button>
-        </div>
-      ))}
-
-      <footer className="wb-acc-foot">后续可按课表自动切换</footer>
     </div>
   )
 }

@@ -14,93 +14,270 @@ class _ArchiveLesson {
   final String tag; // 已完成 / 老师课堂内容 / 第2课时 / 未开始
   final String meta; // 第1课时 · 12页笔记 · 今天 09:54
   final String? linked; // 已关联：刘老师上课课件 第45页
+  final String unit;
+  final String teacher;
+  final int pageCount;
   final _LessonState state;
   const _ArchiveLesson({
     required this.title,
     required this.tag,
     required this.meta,
     this.linked,
+    required this.unit,
+    required this.teacher,
+    required this.pageCount,
     required this.state,
   });
 }
 
 /// S04 课堂笔记 · 学科课程归档（设计稿为「数学课程归档」）。
 ///
-/// 1:1 复刻 `S04_课堂笔记_数学课程归档.png`：三栏——
-///   左：本学期筛选 + 学科导航 + 云端空间；
-///   中：章节标题 + 课时笔记时间线卡（编号徽标 + 状态 + 打开笔记）；
-///   右：笔记预览（手写数学笔记 + 数轴）+ 关联课件 + 继续查看。
+/// 数学笔记页：显示本学期数学课堂笔记列表。
 class NotesSubjectPage extends StatefulWidget {
   final NoteSubject subject;
   final VoidCallback? onBack;
 
-  const NotesSubjectPage({super.key, this.subject = NoteSubject.math, this.onBack});
+  const NotesSubjectPage({
+    super.key,
+    this.subject = NoteSubject.math,
+    this.onBack,
+  });
 
   @override
   State<NotesSubjectPage> createState() => _NotesSubjectPageState();
 }
 
 class _NotesSubjectPageState extends State<NotesSubjectPage> {
-  late NoteSubject _subject = widget.subject;
-  int _selected = 1; // 默认选中第 2 条（8.2 第1课时），对齐设计稿
+  late final NoteSubject _subject = widget.subject;
+  int _selected = 0;
 
-  static const _subjects = [
-    NoteSubject.math,
-    NoteSubject.chinese,
-    NoteSubject.english,
-    NoteSubject.science,
-    NoteSubject.moral,
-  ];
-
-  // 数学章节归档（对齐设计稿）。
-  static const _mathLessons = [
-    _ArchiveLesson(
-      title: '8.1 实数的概念',
-      tag: '已完成',
-      meta: '第1课时 · 6页笔记 · 5月13日',
-      state: _LessonState.done,
-    ),
-    _ArchiveLesson(
-      title: '8.2 一元一次不等式',
-      tag: '老师课堂内容',
-      meta: '第1课时 · 12页笔记 · 今天 09:54',
-      linked: '已关联：刘老师上课课件 第45页',
-      state: _LessonState.current,
-    ),
-    _ArchiveLesson(
-      title: '8.2 一元一次不等式',
-      tag: '第2课时',
-      meta: '4页笔记 · 今天 10:40',
-      state: _LessonState.extra,
-    ),
-    _ArchiveLesson(
-      title: '8.3 一元一次不等式组',
-      tag: '未开始',
-      meta: '等待上课自动创建',
-      state: _LessonState.notStarted,
-    ),
-  ];
+  static const Map<String, List<_ArchiveLesson>> _lessonMap = {
+    '数学': [
+      _ArchiveLesson(
+        title: '8.2 一元一次不等式',
+        tag: '老师课堂内容',
+        meta: '第1课时 · 今天 09:54',
+        linked: '已关联：刘老师上课课件 第45页',
+        unit: '第8章 一元一次不等式',
+        teacher: '刘老师',
+        pageCount: 12,
+        state: _LessonState.current,
+      ),
+      _ArchiveLesson(
+        title: '8.2 一元一次不等式',
+        tag: '第2课时',
+        meta: '第2课时 · 今天 10:40',
+        linked: '已关联：刘老师板书 第46页',
+        unit: '第8章 一元一次不等式',
+        teacher: '刘老师',
+        pageCount: 4,
+        state: _LessonState.extra,
+      ),
+      _ArchiveLesson(
+        title: '8.1 实数的概念',
+        tag: '已完成',
+        meta: '第1课时 · 5月13日',
+        unit: '第8章 一元一次不等式',
+        teacher: '刘老师',
+        pageCount: 6,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '7.4 简易方程复习',
+        tag: '已完成',
+        meta: '第3课时 · 5月12日',
+        linked: '已关联：单元复习课件 第18页',
+        unit: '第7章 方程',
+        teacher: '刘老师',
+        pageCount: 11,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '8.3 一元一次不等式组',
+        tag: '未开始',
+        meta: '等待上课自动创建',
+        unit: '第8章 一元一次不等式',
+        teacher: '刘老师',
+        pageCount: 0,
+        state: _LessonState.notStarted,
+      ),
+    ],
+    '语文': [
+      _ArchiveLesson(
+        title: '草船借箭',
+        tag: '老师课堂内容',
+        meta: '第2课时 · 昨天 15:10',
+        linked: '已关联：课文精讲课件 第12页',
+        unit: '第二单元 古典名著',
+        teacher: '王老师',
+        pageCount: 8,
+        state: _LessonState.current,
+      ),
+      _ArchiveLesson(
+        title: '草船借箭',
+        tag: '已完成',
+        meta: '第1课时 · 5月14日',
+        unit: '第二单元 古典名著',
+        teacher: '王老师',
+        pageCount: 7,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '景阳冈',
+        tag: '已完成',
+        meta: '第2课时 · 5月13日',
+        linked: '已关联：人物描写讲解 第8页',
+        unit: '第二单元 古典名著',
+        teacher: '王老师',
+        pageCount: 9,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '猴王出世',
+        tag: '已完成',
+        meta: '第1课时 · 5月10日',
+        unit: '第二单元 古典名著',
+        teacher: '王老师',
+        pageCount: 6,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '习作：写读后感',
+        tag: '未开始',
+        meta: '等待上课自动创建',
+        unit: '第二单元 古典名著',
+        teacher: '王老师',
+        pageCount: 0,
+        state: _LessonState.notStarted,
+      ),
+    ],
+    '英语': [
+      _ArchiveLesson(
+        title: 'Unit 4 When is the art show?',
+        tag: '老师课堂内容',
+        meta: 'Part B · 周三 10:35',
+        linked: '已关联：Unit 4 课件 第21页',
+        unit: 'Unit 4',
+        teacher: 'Anna老师',
+        pageCount: 10,
+        state: _LessonState.current,
+      ),
+      _ArchiveLesson(
+        title: 'Ordinal numbers',
+        tag: '已完成',
+        meta: 'Grammar · 周二 10:30',
+        unit: 'Unit 4',
+        teacher: 'Anna老师',
+        pageCount: 5,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: 'Read and write',
+        tag: '已完成',
+        meta: 'Reading · 5月13日',
+        linked: '已关联：阅读音频 第3段',
+        unit: 'Unit 3',
+        teacher: 'Anna老师',
+        pageCount: 7,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: 'Unit 5 vocabulary preview',
+        tag: '未开始',
+        meta: '等待上课自动创建',
+        unit: 'Unit 5',
+        teacher: 'Anna老师',
+        pageCount: 0,
+        state: _LessonState.notStarted,
+      ),
+    ],
+    '科学': [
+      _ArchiveLesson(
+        title: '物体的沉与浮',
+        tag: '老师课堂内容',
+        meta: '实验课 · 周二 14:20',
+        linked: '已关联：实验记录单 第2页',
+        unit: '第三单元 物质变化',
+        teacher: '陈老师',
+        pageCount: 6,
+        state: _LessonState.current,
+      ),
+      _ArchiveLesson(
+        title: '液体中的浮力',
+        tag: '已完成',
+        meta: '第1课时 · 5月13日',
+        unit: '第三单元 物质变化',
+        teacher: '陈老师',
+        pageCount: 8,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '实验：改变沉浮',
+        tag: '已完成',
+        meta: '实验课 · 5月11日',
+        linked: '已关联：课堂照片 4张',
+        unit: '第三单元 物质变化',
+        teacher: '陈老师',
+        pageCount: 5,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '热传递',
+        tag: '未开始',
+        meta: '等待上课自动创建',
+        unit: '第四单元 能量',
+        teacher: '陈老师',
+        pageCount: 0,
+        state: _LessonState.notStarted,
+      ),
+    ],
+    '道德与法治': [
+      _ArchiveLesson(
+        title: '公共生活靠大家',
+        tag: '老师课堂内容',
+        meta: '第1课时 · 周一 11:05',
+        linked: '已关联：生活案例讨论 第6页',
+        unit: '第三单元 我们的公共生活',
+        teacher: '周老师',
+        pageCount: 5,
+        state: _LessonState.current,
+      ),
+      _ArchiveLesson(
+        title: '维护公共利益',
+        tag: '已完成',
+        meta: '第2课时 · 5月10日',
+        unit: '第三单元 我们的公共生活',
+        teacher: '周老师',
+        pageCount: 6,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '社区服务记录',
+        tag: '已完成',
+        meta: '实践课 · 5月8日',
+        linked: '已关联：小组汇报 第3页',
+        unit: '第三单元 我们的公共生活',
+        teacher: '周老师',
+        pageCount: 4,
+        state: _LessonState.done,
+      ),
+      _ArchiveLesson(
+        title: '法律保护我们成长',
+        tag: '未开始',
+        meta: '等待上课自动创建',
+        unit: '第四单元 法治社会',
+        teacher: '周老师',
+        pageCount: 0,
+        state: _LessonState.notStarted,
+      ),
+    ],
+  };
 
   List<_ArchiveLesson> get _lessons {
-    if (_subject.name == '数学') return _mathLessons;
-    // 其它学科：用 NotesRepository 的课时映射成归档条目（简化）。
-    final found = NotesRepository.subjects.firstWhere(
-      (s) => s.subject.name == _subject.name,
-      orElse: () => NotesRepository.subjects.first,
-    );
-    return [
-      for (var i = 0; i < found.lessons.length; i++)
-        _ArchiveLesson(
-          title: found.lessons[i].title,
-          tag: i == 0 ? '老师课堂内容' : '已完成',
-          meta: '${found.lessons[i].pageCount}页笔记 · ${found.lessons[i].dateLabel}',
-          state: i == 0 ? _LessonState.current : _LessonState.done,
-        ),
-    ];
+    return _lessonMap[_subject.name] ?? _lessonMap['数学']!;
   }
 
-  String get _chapterTitle =>
-      _subject.name == '数学' ? '第8章 一元一次不等式' : '${_subject.name} · 本学期笔记';
+  String get _chapterTitle => '${_subject.name} · 本学期课堂笔记';
 
   /// 顶栏「N 节课」用学科本学期总课时（取自 NotesRepository），非当前章节条数。
   int get _termLessonCount => NotesRepository.subjects
@@ -139,16 +316,7 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 196, child: _leftNav()),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(child: _middle(lessons)),
-                  const SizedBox(width: AppSpacing.lg),
-                  SizedBox(
-                    width: 300,
-                    child: _rightPreview(lessons[_selected]),
-                  ),
-                ],
+                children: [Expanded(child: _middle(lessons))],
               ),
             ),
           ],
@@ -166,7 +334,11 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
           borderRadius: BorderRadius.circular(AppRadius.button),
           child: const Padding(
             padding: EdgeInsets.all(6),
-            child: Icon(Icons.arrow_back_rounded, size: 26, color: AppColors.textTitle),
+            child: Icon(
+              Icons.arrow_back_rounded,
+              size: 26,
+              color: AppColors.textTitle,
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.md),
@@ -191,7 +363,11 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
           ],
         ),
         const SizedBox(width: 14),
-        _miniPill('$_termLessonCount 节课', AppColors.brand, AppColors.brandSurface),
+        _miniPill(
+          '$_termLessonCount 节课',
+          AppColors.brand,
+          AppColors.brandSurface,
+        ),
         const SizedBox(width: 10),
         _statusPill('云同步完成', Icons.cloud_done_outlined, AppColors.success),
         const Spacer(),
@@ -213,7 +389,10 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
         children: const [
           Icon(Icons.search_rounded, size: 18, color: AppColors.textHint),
           SizedBox(width: 8),
-          Text('搜索课题或笔记', style: TextStyle(fontSize: 13.5, color: AppColors.textHint)),
+          Text(
+            '搜索课题或笔记',
+            style: TextStyle(fontSize: 13.5, color: AppColors.textHint),
+          ),
         ],
       ),
     );
@@ -222,10 +401,17 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
   Widget _miniPill(String text, Color color, Color bg) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
       child: Text(
         text,
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }
@@ -243,133 +429,13 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
         children: [
           Icon(icon, size: 14, color: color),
           const SizedBox(width: 5),
-          Text(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
-        ],
-      ),
-    );
-  }
-
-  // ── 左栏：筛选 + 学科导航 + 云端空间 ───────────────────
-  Widget _leftNav() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.cardBg,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: const [
-              Text('本学期', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textBody)),
-              Icon(Icons.expand_more_rounded, size: 18, color: AppColors.textMuted),
-              Spacer(),
-              Icon(Icons.tune_rounded, size: 17, color: AppColors.textMuted),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                for (final s in _subjects) ...[
-                  _subjectNavItem(s),
-                  const SizedBox(height: 10),
-                ],
-              ],
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: color,
             ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        _cloudCard(),
-      ],
-    );
-  }
-
-  Widget _subjectNavItem(NoteSubject s) {
-    final selected = s.name == _subject.name;
-    return InkWell(
-      onTap: () => setState(() {
-        _subject = s;
-        _selected = s.name == '数学' ? 1 : 0;
-      }),
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? s.bg : AppColors.cardBg,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
-            color: selected ? s.color.withValues(alpha: 0.5) : AppColors.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: s.color, shape: BoxShape.circle),
-              child: Icon(s.icon, size: 19, color: Colors.white),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              s.name,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: selected ? s.color : AppColors.textBody,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _cloudCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: const [
-              Icon(Icons.cloud_outlined, size: 17, color: AppColors.brandSoft),
-              SizedBox(width: 6),
-              Text('云端空间', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textBody)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text('已用 3.2 GB / 10 GB', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: const LinearProgressIndicator(
-              value: 0.32,
-              minHeight: 6,
-              backgroundColor: AppColors.border,
-              valueColor: AlwaysStoppedAnimation(AppColors.brand),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.chromeBg,
-              borderRadius: BorderRadius.circular(AppRadius.button),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: const Text('管理空间', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textBody)),
           ),
         ],
       ),
@@ -378,79 +444,126 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
 
   // ── 中栏：章节 + 课时时间线 ───────────────────────────
   Widget _middle(List<_ArchiveLesson> lessons) {
+    final generated = lessons.where((l) => l.state != _LessonState.notStarted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _chapterTitle,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textTitle),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _chapterTitle,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textTitle,
+                ),
+              ),
+            ),
+            _toolbarChip(Icons.sort_rounded, '按最近更新'),
+            const SizedBox(width: 8),
+            _toolbarChip(Icons.filter_list_rounded, '全部状态'),
+          ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _summaryTile('已生成', '${generated.length}', AppColors.brand),
+            const SizedBox(width: 10),
+            _summaryTile(
+              '总页数',
+              '${lessons.fold<int>(0, (sum, l) => sum + l.pageCount)}',
+              AppColors.success,
+            ),
+            const SizedBox(width: 10),
+            _summaryTile(
+              '有课件关联',
+              '${lessons.where((l) => l.linked != null).length}',
+              AppColors.subjectPurple,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Text('笔记清单', style: _ListHeaderStyle()),
+            const SizedBox(width: 8),
+            Text(
+              '${lessons.length} 条',
+              style: const TextStyle(fontSize: 12, color: AppColors.textHint),
+            ),
+            const Spacer(),
+            const Icon(
+              Icons.view_agenda_outlined,
+              size: 16,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(width: 4),
+            const Text(
+              '按课时归档',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         Expanded(
-          child: ListView.builder(
+          child: ListView.separated(
             padding: EdgeInsets.zero,
             itemCount: lessons.length,
-            itemBuilder: (_, i) => _lessonRow(i, lessons[i], i == lessons.length - 1),
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _lessonListRow(i, lessons[i]),
           ),
         ),
         const SizedBox(height: 8),
-        Row(
-          children: const [
-            Icon(Icons.lightbulb_outline_rounded, size: 15, color: AppColors.warning),
-            SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                '笔记将随课堂自动创建并按老师课堂内容归档，课后可随时复习。',
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: AppColors.warning.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(AppRadius.button),
+            border: Border.all(
+              color: AppColors.warning.withValues(alpha: 0.18),
             ),
-          ],
+          ),
+          child: Row(
+            children: const [
+              Icon(
+                Icons.lightbulb_outline_rounded,
+                size: 15,
+                color: AppColors.warning,
+              ),
+              SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '课堂笔记按学科、单元、课时自动归档；未开始课程会预留位置，上课后自动生成。',
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _lessonRow(int index, _ArchiveLesson l, bool isLast) {
-    final selected = index == _selected;
-    return IntrinsicHeight(
+  Widget _toolbarChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // 时间线编号
-          Column(
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.brand : AppColors.cardBg,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected ? AppColors.brand : AppColors.borderStrong,
-                    width: 1.5,
-                  ),
-                ),
-                child: Text(
-                  '${index + 1}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : AppColors.textMuted,
-                  ),
-                ),
-              ),
-              if (!isLast)
-                Expanded(
-                  child: Container(width: 2, color: AppColors.border),
-                ),
-            ],
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _lessonCard(l, selected),
+          Icon(icon, size: 15, color: AppColors.textMuted),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textBody,
             ),
           ),
         ],
@@ -458,10 +571,168 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
     );
   }
 
+  Widget _summaryTile(String label, String value, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.09),
+          borderRadius: BorderRadius.circular(AppRadius.button),
+          border: Border.all(color: color.withValues(alpha: 0.16)),
+        ),
+        child: Row(
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textBody,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _lessonListRow(int index, _ArchiveLesson l) {
+    final selected = index == _selected;
+    final disabled = l.state == _LessonState.notStarted;
+    return InkWell(
+      onTap: disabled ? null : () => setState(() => _selected = index),
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.brandTint : AppColors.cardBg,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(
+            color: selected ? AppColors.brand : AppColors.border,
+            width: selected ? 1.6 : 1,
+          ),
+          boxShadow: selected ? AppShadows.control : null,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _MiniThumb(disabled: disabled, color: _subject.color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textTitle,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _tagPill(l),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _metaChip(Icons.layers_outlined, l.unit),
+                      _metaChip(Icons.event_note_outlined, l.meta),
+                      _metaChip(Icons.person_outline_rounded, l.teacher),
+                      _metaChip(
+                        Icons.description_outlined,
+                        l.pageCount == 0 ? '待生成' : '${l.pageCount} 页',
+                      ),
+                    ],
+                  ),
+                  if (l.linked != null) ...[
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.link_rounded,
+                          size: 13,
+                          color: AppColors.brandSoft,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            l.linked!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.brandSoft,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(width: 88, child: _openButton(l, selected, disabled)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metaChip(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.chromeBg,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: AppColors.textMuted),
+          const SizedBox(width: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 132),
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: AppColors.textBody),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ignore: unused_element
   Widget _lessonCard(_ArchiveLesson l, bool selected) {
     final disabled = l.state == _LessonState.notStarted;
     return InkWell(
-      onTap: disabled ? null : () => setState(() => _selected = _lessons.indexOf(l)),
+      onTap: disabled
+          ? null
+          : () => setState(() => _selected = _lessons.indexOf(l)),
       borderRadius: BorderRadius.circular(AppRadius.card),
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -503,23 +774,37 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
                   const SizedBox(height: 5),
                   Text(
                     l.meta,
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                   if (l.linked != null) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(Icons.link_rounded, size: 14, color: AppColors.brandSoft),
+                        const Icon(
+                          Icons.link_rounded,
+                          size: 14,
+                          color: AppColors.brandSoft,
+                        ),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
                             l.linked!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: AppColors.brandSoft),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.brandSoft,
+                            ),
                           ),
                         ),
-                        const Icon(Icons.chevron_right_rounded, size: 15, color: AppColors.brandSoft),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 15,
+                          color: AppColors.brandSoft,
+                        ),
                       ],
                     ),
                   ],
@@ -553,7 +838,10 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
       child: Text(
         l.tag,
         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c),
@@ -570,7 +858,14 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
           borderRadius: BorderRadius.circular(AppRadius.button),
           border: Border.all(color: AppColors.border),
         ),
-        child: const Text('未生成', style: TextStyle(fontSize: 13, color: AppColors.textHint, fontWeight: FontWeight.w600)),
+        child: const Text(
+          '未生成',
+          style: TextStyle(
+            fontSize: 13,
+            color: AppColors.textHint,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       );
     }
     if (selected) {
@@ -583,7 +878,14 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
             color: AppColors.brand,
             borderRadius: BorderRadius.circular(AppRadius.button),
           ),
-          child: const Text('打开笔记', style: TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w700)),
+          child: const Text(
+            '打开笔记',
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       );
     }
@@ -597,83 +899,15 @@ class _NotesSubjectPageState extends State<NotesSubjectPage> {
           borderRadius: BorderRadius.circular(AppRadius.button),
           border: Border.all(color: AppColors.brand),
         ),
-        child: const Text('打开笔记', style: TextStyle(fontSize: 13, color: AppColors.brand, fontWeight: FontWeight.w600)),
+        child: const Text(
+          '打开笔记',
+          style: TextStyle(
+            fontSize: 13,
+            color: AppColors.brand,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
-    );
-  }
-
-  // ── 右栏：笔记预览 ────────────────────────────────────
-  Widget _rightPreview(_ArchiveLesson l) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('笔记预览', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textTitle)),
-        const SizedBox(height: 12),
-        Expanded(
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.cardBg,
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: SingleChildScrollView(
-              child: _MathNotePreview(title: l.title),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          '${l.title} · 第1课时',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textTitle),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: const [
-            Icon(Icons.description_outlined, size: 15, color: AppColors.textMuted),
-            SizedBox(width: 4),
-            Text('12 页', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
-            SizedBox(width: 14),
-            Icon(Icons.history_rounded, size: 15, color: AppColors.textMuted),
-            SizedBox(width: 4),
-            Text('自动保存于 09:54', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: const [
-            Icon(Icons.link_rounded, size: 15, color: AppColors.brandSoft),
-            SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                '已关联：刘老师上课课件 第45页',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: AppColors.brandSoft),
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.brandSoft),
-          ],
-        ),
-        const SizedBox(height: 12),
-        InkWell(
-          onTap: () => _openEditor(l),
-          borderRadius: BorderRadius.circular(AppRadius.button),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.brand,
-              borderRadius: BorderRadius.circular(AppRadius.button),
-            ),
-            child: const Text(
-              '继续查看',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -695,10 +929,23 @@ class _MiniThumb extends StatelessWidget {
         border: Border.all(color: AppColors.border),
       ),
       child: disabled
-          ? const Icon(Icons.description_outlined, size: 22, color: AppColors.textHint)
+          ? const Icon(
+              Icons.description_outlined,
+              size: 22,
+              color: AppColors.textHint,
+            )
           : CustomPaint(painter: _MiniThumbPainter(color: color)),
     );
   }
+}
+
+class _ListHeaderStyle extends TextStyle {
+  const _ListHeaderStyle()
+    : super(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textMuted,
+      );
 }
 
 class _MiniThumbPainter extends CustomPainter {
@@ -725,124 +972,4 @@ class _MiniThumbPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MiniThumbPainter old) => old.color != color;
-}
-
-/// 右栏笔记预览的「手写」数学笔记内容（探究思考 + 数轴 + 解集）。
-class _MathNotePreview extends StatelessWidget {
-  final String title;
-  const _MathNotePreview({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$title（第1课时）',
-          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.textTitle),
-        ),
-        const SizedBox(height: 12),
-        const Text('探究思考', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.brand)),
-        const SizedBox(height: 8),
-        const Text('解不等式：2x + 3 > 7', style: TextStyle(fontSize: 13.5, color: AppColors.textBody)),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(left: 4),
-                child: Text(
-                  '解：2x ≥ 4\n        x ≥ 2',
-                  style: TextStyle(fontSize: 13.5, color: AppColors.textBody, height: 1.5),
-                ),
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.brandTint,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Text(
-                '思路：\n1. 移项\n2. 合并同类项\n3. 系数化为1',
-                style: TextStyle(fontSize: 11, color: AppColors.textBody, height: 1.4),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        const Text('数轴表示：', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.danger)),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 44,
-          child: CustomPaint(
-            size: const Size(double.infinity, 44),
-            painter: _NumberLinePainter(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            const Text('解集：', style: TextStyle(fontSize: 13.5, color: AppColors.textBody)),
-            Container(
-              padding: const EdgeInsets.only(bottom: 2),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: AppColors.danger, width: 1.5)),
-              ),
-              child: const Text(
-                'x ≥ 2',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textTitle),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// 数轴：-5..5，实心点在 2，向右箭头表示 x ≥ 2。
-class _NumberLinePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final axis = Paint()
-      ..color = AppColors.textBody
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    final y = 22.0;
-    const leftPad = 6.0;
-    final rightPad = 6.0;
-    final x0 = leftPad;
-    final x1 = size.width - rightPad;
-    canvas.drawLine(Offset(x0, y), Offset(x1, y), axis);
-    // 右箭头
-    canvas.drawLine(Offset(x1, y), Offset(x1 - 7, y - 4), axis);
-    canvas.drawLine(Offset(x1, y), Offset(x1 - 7, y + 4), axis);
-
-    const minV = -5, maxV = 5;
-    final n = maxV - minV;
-    double px(int v) => x0 + (x1 - x0 - 10) * (v - minV) / n;
-    final tickStyle = const TextStyle(fontSize: 8.5, color: AppColors.textMuted);
-    for (var v = minV; v <= maxV; v++) {
-      final x = px(v);
-      canvas.drawLine(Offset(x, y - 3), Offset(x, y + 3), axis);
-      final tp = TextPainter(
-        text: TextSpan(text: '$v', style: tickStyle),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(x - tp.width / 2, y + 6));
-    }
-    // x≥2：从 2 到右端加粗蓝线 + 实心点
-    final hi = Paint()
-      ..color = AppColors.brand
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(px(2), y), Offset(x1 - 2, y), hi);
-    canvas.drawCircle(Offset(px(2), y), 4, Paint()..color = AppColors.brand);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter old) => false;
 }

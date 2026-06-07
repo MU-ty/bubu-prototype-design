@@ -5,6 +5,23 @@ import { questions, TEXTBOOK } from './questionBank.js'
 
 const STORAGE_KEY = 'bubu.teacher.homework.v2'
 const LEGACY_KEY = 'bubu.teacher.homework.v1'
+const REVIEW_MOCK_PUBLICATION_IDS = new Set([
+  'pub-hw-p1-c1',
+  'pub-hw-p2-c2',
+  'pub-hw-p3-c1',
+  'pub-hw-m1-c2'
+])
+
+function stripReviewMockPublications(store) {
+  REVIEW_MOCK_PUBLICATION_IDS.forEach((pubId) => {
+    delete store.publications?.[pubId]
+    delete store.submissions?.[pubId]
+  })
+  ;['hw-p1', 'hw-p2', 'hw-p3'].forEach((hwId) => {
+    delete store.homeworks?.[hwId]
+  })
+  return store
+}
 
 // ---------- 班级花名册（人数的单一来源，终结 45 / 42 不一致）----------
 export const CLASSES = [
@@ -137,10 +154,7 @@ const SEED_DEFS = {
     { id: 'hw-d3', name: '多边形面积单元预习', qids: [4, 5], created: '2026-05-28 09:40' }
   ],
   published: [
-    { id: 'hw-p1', name: '小数乘法每日一练', qids: [1, 2, 7, 8], created: '2026-05-26 08:00', pubs: [{ classId: 'c1', stage: 'grading', deadline: '2026-05-28 23:59' }] },
-    { id: 'hw-p2', name: '位置与方向课后练', qids: [6, 7, 8], created: '2026-05-25 08:00', pubs: [{ classId: 'c2', stage: 'collecting', deadline: '2026-05-27 23:59' }] },
-    { id: 'hw-p3', name: '小数除法随堂检测', qids: [1, 2, 3, 4], created: '2026-05-24 08:00', pubs: [{ classId: 'c1', stage: 'grading', deadline: '2026-05-26 23:59' }] },
-    { id: 'hw-m1', name: '小数除法单元过关', qids: [1, 2, 3, 4, 6, 7], created: '2026-05-23 08:00', pubs: [{ classId: 'c1', stage: 'graded', deadline: '2026-05-29 23:59' }, { classId: 'c2', stage: 'grading', deadline: '2026-05-29 23:59' }] },
+    { id: 'hw-m1', name: '小数除法单元过关', qids: [1, 2, 3, 4, 6, 7], created: '2026-05-23 08:00', pubs: [{ classId: 'c1', stage: 'graded', deadline: '2026-05-29 23:59' }] },
     { id: 'hw-r1', name: '期中复习卷', qids: [1, 2, 3, 4, 5, 6, 7, 8], created: '2026-05-19 08:00', pubs: [{ classId: 'c1', stage: 'graded', deadline: '2026-05-20 已截止' }] },
     { id: 'hw-r2', name: '小数乘法单元测', qids: [1, 2, 3], created: '2026-05-17 08:00', pubs: [{ classId: 'c2', stage: 'graded', deadline: '2026-05-18 已截止' }] }
   ]
@@ -210,13 +224,13 @@ export function readStore() {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (parsed && parsed.schemaVersion === 2) return parsed
+      if (parsed && parsed.schemaVersion === 2) return writeStore(stripReviewMockPublications(parsed))
     }
-    const migrated = migrateLegacy() || createSeedStore()
+    const migrated = stripReviewMockPublications(migrateLegacy() || createSeedStore())
     writeStore(migrated)
     return migrated
   } catch {
-    const fresh = createSeedStore()
+    const fresh = stripReviewMockPublications(createSeedStore())
     writeStore(fresh)
     return fresh
   }
@@ -311,6 +325,24 @@ export function getHomeworkListData() {
     未发布: drafts.map(draftRow),
     待批阅: sortByCreated(aggregateByHomework(store, reviewPubs)),
     待讲评: sortByCreated(aggregateByHomework(store, lecturePubs))
+  }
+}
+
+export function getHomeworkTodoSummary() {
+  const data = getHomeworkListData()
+  const pendingReviews = data.待批阅.reduce((total, row) => {
+    const rowPending = (row.classTargets || []).reduce((sum, target) => {
+      return sum + Math.max(0, Number(target.submit || 0) - Number(target.graded || 0))
+    }, 0)
+    return total + rowPending
+  }, 0)
+  const pendingReviewClasses = data.待批阅.reduce((total, row) => total + (row.classTargets?.length || 0), 0)
+
+  return {
+    pendingHomeworkReviews: pendingReviews,
+    pendingHomeworkClasses: pendingReviewClasses,
+    unpublishedHomework: data.未发布.length,
+    notStartedInteractions: 0
   }
 }
 

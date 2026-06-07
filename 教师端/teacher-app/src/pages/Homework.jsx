@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
-  ChevronDown, ChevronUp, ClipboardCheck, ClipboardList, Eye, FileText,
+  ChevronDown, ClipboardCheck, ClipboardList, Eye, FileText,
   MessageSquareText, Plus, RotateCw, Search, Send, Trash2, X
 } from 'lucide-react'
 import {
@@ -21,13 +21,6 @@ const TABS = [
 const CLASSES = ['全部班级', ...CLASS_NAMES]
 const PUBLISH_CLASSES = [...CLASS_NAMES]
 const PAGE_SIZE = 8
-
-const FLOW = [
-  { n: 1, title: '命名作业', sub: '填写作业名称和说明' },
-  { n: 2, title: '去题库选题', sub: '从题库选择题目加入作业' },
-  { n: 3, title: '排版', sub: '调整题目顺序与版式' },
-  { n: 4, title: '保存或发布', sub: '保存草稿或发布给学生' }
-]
 
 const stateBg = {
   草稿: 'bg-slate-100 text-slate-600',
@@ -50,7 +43,6 @@ export default function Homework() {
   const [endDate, setEndDate] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [name, setName] = useState('五年级小数除法巩固练习')
-  const [flowOpen, setFlowOpen] = useState(true)
   const [selectedClassByRow, setSelectedClassByRow] = useState({})
   const [publishingDraft, setPublishingDraft] = useState(null)
   const [publishClasses, setPublishClasses] = useState(() => new Set())
@@ -127,7 +119,7 @@ export default function Homework() {
   }
 
   return (
-    <div className="p-6 grid grid-cols-[1fr_300px] gap-5">
+    <div className="p-6">
       <div className="space-y-4 min-w-0">
         <div className="flex items-center gap-3 flex-wrap">
           <button onClick={() => setShowCreate(true)} className="btn-primary h-9">
@@ -209,36 +201,6 @@ export default function Homework() {
                 ))}
                 <button onClick={() => setPage(p => Math.min(pageCount, p + 1))} disabled={page >= pageCount} className="w-8 h-8 rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent">›</button>
               </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div className="card p-4">
-          <div className="flex items-center justify-between">
-            <div className="font-semibold text-slate-800">作业流程</div>
-            <button onClick={() => setFlowOpen(o => !o)} className="text-xs text-slate-400 hover:text-slate-600 flex items-center gap-0.5">
-              {flowOpen ? '收起' : '展开'} {flowOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-          {flowOpen && (
-            <div className="mt-4 space-y-0">
-              {FLOW.map((s, i) => (
-                <div key={s.n} className="flex gap-3">
-                  <div className="flex flex-col items-center">
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold ${s.n === 1 ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'}`}>{s.n}</div>
-                    {i < FLOW.length - 1 && <div className="w-px flex-1 bg-slate-200 my-1" />}
-                  </div>
-                  <div className="flex-1 pb-5">
-                    <div className={`text-sm ${s.n === 1 ? 'text-brand-700 font-medium' : 'text-slate-700'}`}>{s.title}</div>
-                    <div className="text-xs text-slate-400 mt-0.5">{s.sub}</div>
-                  </div>
-                </div>
-              ))}
-              <button onClick={() => setShowCreate(true)} className="btn-primary w-full h-9 mt-1">
-                <Plus className="w-4 h-4" /> 新建作业
-              </button>
             </div>
           )}
         </div>

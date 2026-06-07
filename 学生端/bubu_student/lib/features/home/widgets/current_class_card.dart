@@ -8,9 +8,8 @@ import '../../../data/mock_data.dart';
 /// 主页「当前课程」大卡片。
 class CurrentClassCard extends StatelessWidget {
   final CurrentClassInfo info;
-  final VoidCallback? onViewMaterials;
 
-  const CurrentClassCard({super.key, required this.info, this.onViewMaterials});
+  const CurrentClassCard({super.key, required this.info});
 
   @override
   Widget build(BuildContext context) {
@@ -31,10 +30,7 @@ class CurrentClassCard extends StatelessWidget {
         children: [
           Expanded(child: _LeftSide(info: info)),
           const SizedBox(width: 20),
-          _RightSide(
-            illustrationAsset: info.illustrationAsset,
-            onView: onViewMaterials,
-          ),
+          _RightSide(illustrationAsset: info.illustrationAsset),
         ],
       ),
     );
@@ -157,8 +153,7 @@ class _LeftSide extends StatelessWidget {
 
 class _RightSide extends StatelessWidget {
   final String illustrationAsset;
-  final VoidCallback? onView;
-  const _RightSide({required this.illustrationAsset, this.onView});
+  const _RightSide({required this.illustrationAsset});
 
   @override
   Widget build(BuildContext context) {
@@ -173,59 +168,6 @@ class _RightSide extends StatelessWidget {
             width: 260,
             height: 175,
             child: _FloatingIllustration(asset: illustrationAsset),
-          ),
-          const SizedBox(height: 12),
-          _ViewButton(onTap: onView),
-        ],
-      ),
-    );
-  }
-}
-
-class _ViewButton extends StatelessWidget {
-  final VoidCallback? onTap;
-  const _ViewButton({this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return BubuPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.button + 4),
-      pressedScale: 0.975,
-      builder: (context, state, child) {
-        return AnimatedContainer(
-          duration: AppMotion.fast,
-          curve: AppMotion.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-          decoration: BoxDecoration(
-            color: state.active ? const Color(0xFFE0EAFF) : AppColors.brandTint,
-            borderRadius: BorderRadius.circular(AppRadius.button + 4),
-            border: Border.all(
-              color: state.active
-                  ? const Color(0xFFC9DAFF)
-                  : const Color(0xFFD8E4FF),
-            ),
-            boxShadow: state.active ? AppShadows.control : null,
-          ),
-          child: child,
-        );
-      },
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '查看课前资料',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.brand,
-            ),
-          ),
-          SizedBox(width: 8),
-          Icon(
-            Icons.arrow_forward_ios_rounded,
-            size: 14,
-            color: AppColors.brand,
           ),
         ],
       ),

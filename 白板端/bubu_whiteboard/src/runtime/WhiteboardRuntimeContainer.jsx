@@ -7,6 +7,7 @@ import ComponentsPopover from '../components/ComponentsPopover.jsx'
 import DismissDialog from '../components/DismissDialog.jsx'
 import FloatingBall from '../components/FloatingBall.jsx'
 import HomeView from '../components/HomeView.jsx'
+import MoreOptionsPopover from '../components/MoreOptionsPopover.jsx'
 import SplitView from '../components/SplitView.jsx'
 import StagePlayer from '../components/StagePlayer.jsx'
 import TeacherAccountPopover from '../components/TeacherAccountPopover.jsx'
@@ -45,6 +46,8 @@ const stripViewMap = {
   more: 'A06',
   dismiss: 'B10',
 }
+
+const stripPopoverPanelIds = new Set(['cloud', 'textbook', 'classroom', 'teacher', 'component', 'more', 'dismiss'])
 
 const ballSceneToolMap = {
   'ball.capture': 'capture',
@@ -142,15 +145,20 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
           return
         }
         const viewId = stripViewMap[item.id]
+        const keepPanelOnCurrentScene = Boolean(sceneContext.keepStripPanelsOnCurrentScene && stripPopoverPanelIds.has(item.id))
+        if (sceneContext.keepStripPanelsOnCurrentScene && item.id === 'home') {
+          runtime.actions.closeStripPanel(strip.activePanel ?? 'home')
+          return
+        }
         if (item.id === resolvedActiveId && item.id !== 'home') {
           // 再点已激活项 = 关闭弹层露出背后的「课件播放界面」(C02)，不跳桌面/白板
           runtime.actions.closeStripPanel(item.id)
-          sceneContext.navigateToView?.('C02', { returnViewId: viewId })
+          if (!keepPanelOnCurrentScene) sceneContext.navigateToView?.('C02', { returnViewId: viewId })
           return
         }
         runtime.actions.openStripPanel(item.id)
         if (item.id === 'board') runtime.actions.dispatch({ type: 'OPEN_WHITEBOARD' })
-        if (viewId) sceneContext.navigateToView?.(viewId, { returnViewId: 'B01' })
+        if (viewId && !keepPanelOnCurrentScene) sceneContext.navigateToView?.(viewId, { returnViewId: 'B01' })
       },
       onPointerDown: (event) => {
         if (event.button !== 0) return
@@ -222,7 +230,7 @@ function RuntimeSideStrip({ runtime, sceneContext = {}, activeId }) {
     if (strip.collapsed) return undefined
     if (!strip.edge || strip.edge === 'none') return undefined
     // popover/选中态打开时，边栏不自动收叠（避免选中功能时边栏自己缩走）
-    if (['cloud', 'textbook', 'classroom', 'teacher', 'component', 'dismiss'].includes(strip.activePanel)) return undefined
+    if (['cloud', 'textbook', 'classroom', 'teacher', 'component', 'more', 'dismiss'].includes(strip.activePanel)) return undefined
     const timer = window.setTimeout(() => {
       runtime.actions.toggleStripCollapse(true)
     }, 1800)
@@ -523,15 +531,106 @@ function RuntimeW01Stage({ runtime, sceneContext = {}, mode = 'waiting' }) {
   )
 }
 
+function RuntimeHomeStripPanel({ runtime, sceneContext = {} }) {
+  const activePanel = runtime.state.stripState?.activePanel
+  if (!stripPopoverPanelIds.has(activePanel)) return null
+
+  const closePanel = () => runtime.actions.closeStripPanel(activePanel)
+
+  if (activePanel === 'cloud') {
+    const props = selectCloudSpaceProps(runtime)
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="cloud">
+        <CloudSpacePopover
+          {...props}
+          callbacks={{ ...props.callbacks, onClose: closePanel }}
+          onOpenCourseware={({ mode } = {}) => {
+            sceneContext.navigateToView?.('C02', { returnViewId: 'B01', present: mode === 'present' })
+          }}
+        />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  if (activePanel === 'textbook') {
+    const props = selectTextbookProps(runtime)
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="textbook">
+        <TextbookPopover {...props} callbacks={{ ...props.callbacks, onClose: closePanel }} />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  if (activePanel === 'classroom') {
+    const props = selectClassControlProps(runtime)
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="classroom">
+        <ClassControlPopover {...props} callbacks={{ ...props.callbacks, onClose: closePanel }} />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  if (activePanel === 'teacher') {
+    const props = selectTeacherAccountProps(runtime)
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="teacher">
+        <TeacherAccountPopover {...props} callbacks={{ ...props.callbacks, onClose: closePanel }} />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  if (activePanel === 'component') {
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="component">
+        <ComponentsPopover callbacks={{ onClose: closePanel }} />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  if (activePanel === 'more') {
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="more">
+        <MoreOptionsPopover
+          uiState={{
+            source: 'runtime',
+            randomPick: runtime.state.randomPick,
+          }}
+          callbacks={{
+            onClose: closePanel,
+            onVoiceAssistant: () => runtime.actions.dispatch({ type: 'API_BUSY', message: '语音助手已在更多小窗内待命' }),
+            onOpenSettings: () => runtime.actions.dispatch({ type: 'API_BUSY', message: '课堂设置已在更多小窗内打开' }),
+            onRandomPick: () => runtime.actions.dispatch({ type: 'RANDOM_STUDENT' }),
+            onOptionSelect: (itemId) => runtime.actions.dispatch({ type: 'API_BUSY', message: `已选择更多功能：${itemId}` }),
+          }}
+        />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  if (activePanel === 'dismiss') {
+    return (
+      <RuntimePanelAnchor runtime={runtime} panelId="dismiss">
+        <DismissDialog callbacks={{ onClose: closePanel, onConfirm: closePanel }} />
+      </RuntimePanelAnchor>
+    )
+  }
+
+  return null
+}
+
 const sceneRenderers = {
   'ball.dock': (runtime, sceneContext = {}) => <FloatingBallRuntimeStage runtime={runtime} sceneContext={sceneContext} />,
   'ball.more': (runtime, sceneContext = {}) => <FloatingBallRuntimeStage runtime={runtime} sceneContext={sceneContext} />,
   'home.precheck': (runtime, sceneContext = {}) => {
     const props = selectHomeViewProps(runtime)
+    const activePanel = runtime.state.stripState?.activePanel
+    const activeStripId = stripPopoverPanelIds.has(activePanel) ? activePanel : 'home'
+    const homeSceneContext = { ...sceneContext, keepStripPanelsOnCurrentScene: true }
     return (
       <>
-        <HomeView {...props} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={sceneContext} activeId="home" />} />
-        <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={sceneContext} />
+        <HomeView {...props} stripSlot={<RuntimeSideStrip runtime={runtime} sceneContext={homeSceneContext} activeId={activeStripId} />} />
+        <RuntimeHomeStripPanel runtime={runtime} sceneContext={homeSceneContext} />
+        <RuntimeFloatingBallOverlay runtime={runtime} sceneContext={homeSceneContext} />
       </>
     )
   },

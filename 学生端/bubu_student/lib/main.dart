@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'app/app_shell.dart';
 import 'app/theme.dart';
+import 'core/platform_location.dart';
 import 'core/widgets/tablet_frame.dart';
 import 'features/homework/homework_list_page.dart';
 import 'features/homework/homework_history_page.dart';
@@ -71,7 +72,7 @@ class BubuStudentApp extends StatelessWidget {
 
   /// 调试用：?page=list/history/homework 直达指定页面，方便 web-fetcher 截图验证。
   Widget _debugHome(BuildContext context) {
-    final page = Uri.base.queryParameters['page'];
+    final page = _requestedPage();
     void openHomework(Homework homework) {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -163,7 +164,20 @@ class BubuStudentApp extends StatelessWidget {
           title: MockQuiz.classroomQuizTitle,
         );
       case 'courseware':
-        return const CoursewarePage();
+        replaceBrowserHrefWithHome();
+        return const AppShell();
+      case 'courseware-direct':
+        return CoursewarePage(
+          onBack: () {
+            replaceBrowserHrefWithHome();
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (_) => const TabletFrame(child: AppShell()),
+              ),
+              (_) => false,
+            );
+          },
+        );
       case 'textbook':
         return TextbookShelfPage();
       case 'textbook-class':
@@ -176,11 +190,32 @@ class BubuStudentApp extends StatelessWidget {
       case 'notes-subject':
         return const NotesSubjectPage();
       case 'notes-edit':
-        return const NotesEditPage();
+        return NotesEditPage(
+          onBack: () {
+            replaceBrowserHrefWithHome();
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (_) => const TabletFrame(child: AppShell()),
+              ),
+              (_) => false,
+            );
+          },
+        );
       case 'study':
         return const AppShell(initialTab: 1);
       default:
         return const AppShell();
     }
+  }
+
+  String? _requestedPage() {
+    final page = Uri.base.queryParameters['page'];
+    if (page != null && page.isNotEmpty) return page;
+
+    final href = currentBrowserHref();
+    if (href == null || href.isEmpty) return null;
+    final browserUri = Uri.tryParse(href);
+    final browserPage = browserUri?.queryParameters['page'];
+    return browserPage == null || browserPage.isEmpty ? null : browserPage;
   }
 }

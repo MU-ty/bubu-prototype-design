@@ -1,10 +1,10 @@
 import {
   X, MonitorCheck, Lock, Unlock, MonitorSmartphone, BellRing,
-  MessageSquareText, BarChart3, Maximize2, Trash2, User,
+  BarChart3, Trash2, User,
 } from 'lucide-react'
 import { classControlData } from '../data/whiteboardModel.js'
 
-// W00B04 课堂控制弹窗（深色：投屏与同步）
+// W00B04 课堂控制弹窗：投屏与同步。
 export default function ClassControlPopover({ data = classControlData, uiState = {}, callbacks = {} }) {
   const d = data
   const syncButtons = d.syncButtons ?? [
@@ -14,6 +14,7 @@ export default function ClassControlPopover({ data = classControlData, uiState =
     { id: 'remindUnconnected', label: '提醒未连接', icon: 'BellRing', warn: true },
   ]
   const iconMap = { Lock, Unlock, MonitorSmartphone, BellRing }
+
   return (
     <div className="wb-popover wb-popover--dark wb-classctrl" data-runtime-source={uiState.source}>
       <header className="wb-dark-head">
@@ -26,13 +27,13 @@ export default function ClassControlPopover({ data = classControlData, uiState =
           <span>学生投屏申请 <b>({d.requests.length})</b></span>
           <button type="button" className="wb-cc-clear" onClick={() => callbacks.onClearRequests?.()}><Trash2 aria-hidden="true" /> 清空</button>
         </div>
-        {d.requests.map((r) => (
-          <div key={r.id ?? r.name} className="wb-cc-req" data-request-id={r.id ?? r.name} data-request-source={r.source ?? 'fixture'}>
+        {d.requests.map((request) => (
+          <div key={request.id ?? request.name} className="wb-cc-req" data-request-id={request.id ?? request.name} data-request-source={request.source ?? 'fixture'}>
             <span className="wb-cc-avatar"><User aria-hidden="true" /></span>
-            <div className="wb-cc-req-info"><strong>{r.name}</strong><small>{r.cls}</small></div>
-            <button type="button" className="wb-btn-allow" onClick={() => callbacks.onAllowStudentCast?.(r.id)}>允许</button>
-            <button type="button" className="wb-btn-later" onClick={() => callbacks.onDeferStudentCast?.(r.id)}>稍后</button>
-            <button type="button" className="wb-btn-reject" onClick={() => callbacks.onRejectStudentCast?.(r.id)}>拒绝</button>
+            <div className="wb-cc-req-info"><strong>{request.name}</strong><small>{request.cls}</small></div>
+            <button type="button" className="wb-btn-allow" onClick={() => callbacks.onAllowStudentCast?.(request.id)}>允许</button>
+            <button type="button" className="wb-btn-later" onClick={() => callbacks.onDeferStudentCast?.(request.id)}>稍后</button>
+            <button type="button" className="wb-btn-reject" onClick={() => callbacks.onRejectStudentCast?.(request.id)}>拒绝</button>
           </div>
         ))}
       </section>
@@ -67,32 +68,12 @@ export default function ClassControlPopover({ data = classControlData, uiState =
 
       <div className="wb-cc-two">
         <div className="wb-cc-card2">
-          <span><MessageSquareText aria-hidden="true" /> 消息回执</span>
-          <strong>已读 {d.receipt.read} · 未读 {d.receipt.unread}</strong>
-          {d.receipt.last && <small>{d.receipt.last}</small>}
-          <button type="button" className="wb-btn-receipt" data-action="loadReceipts" onClick={() => callbacks.onLoadReceipts?.()}>查看回执</button>
-        </div>
-        <div className="wb-cc-card2">
           <span><BarChart3 aria-hidden="true" /> 投屏状态</span>
           <button type="button" className="wb-btn-end" onClick={() => callbacks.onEndCast?.()}>结束投屏</button>
           <small>{d.castStatus.note}</small>
         </div>
       </div>
 
-      <section className="wb-cc-preview">
-        <small className="wb-cc-label">学生端预览</small>
-        <div className="wb-cc-preview-row">
-          <div className="wb-cc-thumb" />
-          <div className="wb-cc-preview-info"><span>学生看到的画面</span><em>已投屏 {d.castStatus.time}</em></div>
-          <button type="button" className="wb-cc-expand"><Maximize2 aria-hidden="true" /></button>
-        </div>
-      </section>
-      {uiState.source === 'runtime' && (
-        <div className="wb-cc-runtime-note" data-shared-state={uiState.sharedStateReady ? 'ready' : 'pending'}>
-          <strong>{uiState.lastAction ?? '共享状态已接入'}</strong>
-          <span>{uiState.apiStatus ?? 'B01 与 B04 使用同一批学生连接 / 回执 / 投屏状态'}</span>
-        </div>
-      )}
     </div>
   )
 }

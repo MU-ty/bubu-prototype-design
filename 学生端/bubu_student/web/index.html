@@ -46,26 +46,6 @@
   <title>步步学生端</title>
   <link rel="manifest" href="manifest.json">
 
-  <!--
-    强制把 devicePixelRatio 提到至少 3.0：让 Flutter Web 内部按 ~3K
-    分辨率绘制 canvas（CSS 再压回原大小），实现 Retina/2K 级别的锐利
-    文字与图形。这一步必须在 flutter_bootstrap.js 之前执行。
-  -->
-  <script>
-    (function () {
-      var realDpr = window.devicePixelRatio || 1.0;
-      var targetDpr = Math.max(realDpr, 3.0);
-      try {
-        Object.defineProperty(window, 'devicePixelRatio', {
-          configurable: true,
-          get: function () { return targetDpr; },
-        });
-        console.log('[bubu] devicePixelRatio override: ' + realDpr + ' -> ' + targetDpr);
-      } catch (e) {
-        console.warn('[bubu] failed to override devicePixelRatio', e);
-      }
-    })();
-  </script>
 </head>
 <body>
   <!--
@@ -76,6 +56,6 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script src="flutter_bootstrap.js?v=20260606" async></script>
 </body>
 </html>

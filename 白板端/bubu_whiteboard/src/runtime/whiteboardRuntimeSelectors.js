@@ -60,14 +60,14 @@ export function selectHomeViewProps(runtime) {
   const { state, actions } = runtime
   const teacherName = state.homeState?.teacher?.name ?? homeData.teacher
   const className = state.homeState?.classInfo?.name ?? homeData.precheck[0].main
-  const lessonTitle = state.homeState?.lesson?.title ?? homeData.precheck[1].main
-  const nextLesson = state.homeState?.nextLesson?.title ?? homeData.precheck[2].main
+  const subjectName = state.homeState?.lesson?.subject ?? state.homeState?.teacher?.subject ?? '数学'
+  const nextSubjectName = state.homeState?.nextLesson?.subject ?? subjectName
   const connection = countStudents(state.students)
   const device = state.homeState?.device ?? {}
   const data = {
     ...homeData,
     teacher: teacherName,
-    courseTitle: `${state.homeState?.lesson?.subject ?? '数学'} · ${lessonTitle}`,
+    courseTitle: subjectName,
     topStatus: [
       { icon: 'Users', label: `${className} ${connection.online}/${connection.total}` },
       { icon: 'Wifi', label: deviceLabel(device.network, '网络良好') },
@@ -76,8 +76,8 @@ export function selectHomeViewProps(runtime) {
     ],
     precheck: [
       { icon: 'UsersRound', title: '当前班级', main: className, sub: `学生人数：${connection.total}人` },
-      { icon: 'BookOpen', title: '当前课节', main: lessonTitle, sub: state.homeState?.lesson?.period ? `第 ${state.homeState.lesson.period} 节` : homeData.precheck[1].sub },
-      { icon: 'Clock', title: '下一节课', main: nextLesson, sub: state.homeState?.nextLesson?.time ?? homeData.precheck[2].sub },
+      { icon: 'BookOpen', title: '当前课节', main: subjectName, sub: state.homeState?.lesson?.period ? `第 ${state.homeState.lesson.period} 节` : homeData.precheck[1].sub },
+      { icon: 'Clock', title: '下一节课', main: nextSubjectName, sub: state.homeState?.nextLesson?.time ?? homeData.precheck[2].sub },
     ],
     connection,
     statusCards: [
@@ -301,6 +301,7 @@ export function selectTextbookProps(runtime) {
       onBookSelect: (subject) => actions.dispatch({ type: 'TEXTBOOK_CHANGE_SUBJECT', subject }),
       onPrevPage: () => actions.dispatch({ type: 'TEXTBOOK_PREV_PAGE' }),
       onNextPage: () => actions.dispatch({ type: 'TEXTBOOK_NEXT_PAGE' }),
+      onSetPage: (pageNumber) => actions.dispatch({ type: 'TEXTBOOK_SET_PAGE', pageNumber }),
       onReaderAction: (actionId) => {
         if (actionId === 'syncStudents') actions.dispatch({ type: 'TEXTBOOK_SYNC_PAGE' })
         if (actionId === 'annotationSync') actions.dispatch({ type: 'TEXTBOOK_TOGGLE_ANNOTATION_SYNC' })

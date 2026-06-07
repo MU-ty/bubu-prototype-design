@@ -178,6 +178,25 @@ function getLayerQuizQuestion(layer) {
   })
 }
 
+function makeBlankSlide(name = '空白页 1') {
+  return {
+    id: uid('slide'),
+    name,
+    time: 0,
+    tag: '空白页',
+    tagTone: 'slate',
+    title: '',
+    subtitle: '',
+    bullets: [],
+    cards: [],
+    layers: [],
+    caption: '空白页面，可以从右侧加入互动、学科工具，或通过工具栏插入内容。',
+    isBlank: true
+  }
+}
+
+const ADDABLE_INTERACTION_TYPES = ['quiz']
+
 function bankMatchesSource(question, source) {
   if (source === '全部') return true
   if (source === '中考真题') return question.source?.includes('中考')
@@ -389,7 +408,7 @@ function bootEditor() {
       }
     }
   } catch {}
-  return { slides: initialSlides, deckName: null }
+  return { slides: [makeBlankSlide()], deckName: '未命名空白课件' }
 }
 
 const toolbar = [
@@ -577,14 +596,7 @@ export default function CoursewareEditor() {
   }
 
   const addBlankSlide = () => {
-    insertSlideAfterCurrent({
-      name: '新建环节',
-      title: '新建教学环节',
-      subtitle: '补充讲解、练习或课堂活动。',
-      bullets: ['在这里写入本环节目标', '可从右侧加入互动、题目或校本资源'],
-      formula: '新内容',
-      caption: '新增环节会同步出现在左侧流程和底部缩略图。'
-    }, '已新增教学环节')
+    insertSlideAfterCurrent(makeBlankSlide(`空白页 ${slides.length + 1}`), '已新增空白页')
   }
 
   const makeInteractionLayer = (type, point = {}) => {
@@ -1276,56 +1288,79 @@ export default function CoursewareEditor() {
         <aside className="order-1 bg-white border-r border-slate-100 flex flex-col min-h-0">
           <div className="p-4 border-b border-slate-100">
             <div className="flex items-center justify-between">
-              <div className="font-semibold text-sm">课堂流程</div>
+              <div className="font-semibold text-sm">页面缩略图</div>
               <span className="text-[11px] text-slate-500">{slides.length} 页 · {stats.minutes} 分钟</span>
             </div>
             <button onClick={addBlankSlide} className="mt-3 w-full h-8 rounded-md border border-dashed border-brand-300 text-brand-600 text-xs flex items-center justify-center gap-1 hover:bg-brand-50">
-              <Plus className="w-3.5 h-3.5" /> 新增环节
+              <Plus className="w-3.5 h-3.5" /> 新增页面
             </button>
           </div>
 
           <div className="flex-1 overflow-auto p-3">
-            <div className="relative pl-3">
-              <div className="absolute left-[18px] top-2 bottom-3 w-px bg-slate-200" />
+            <div className="space-y-3">
               {slides.map((slide, index) => {
                 const binds = slideBindLabels(slide)
                 const active = slide.id === activeSlideId
                 return (
-                  <button
-                    key={slide.id}
-                    onClick={() => selectSlide(slide.id)}
-                    className={cx(
-                      'relative z-10 w-full text-left rounded-md px-3 py-2.5 pl-8 mb-1 transition',
-                      active ? 'bg-brand-50 text-slate-900' : 'hover:bg-slate-50 text-slate-600'
-                    )}
-                  >
-                    <span className={cx(
-                      'absolute left-2 top-4 w-3 h-3 rounded-full border-2 bg-white',
-                      active ? 'border-brand-500 bg-brand-500 shadow-[0_0_0_3px_#dbeafe]' : index < activeIndex ? 'border-brand-500 bg-brand-500' : 'border-slate-300'
-                    )} />
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold truncate">{index + 1}. {slide.name}</div>
-                        <div className="text-[11px] text-slate-400 truncate mt-0.5">{slide.title}</div>
+                  <div key={slide.id} className="group relative">
+                    {active && <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-brand-600" />}
+                    <button
+                      data-slide-thumb-id={slide.id}
+                      onClick={() => selectSlide(slide.id)}
+                      onDragOver={(event) => {
+                        event.preventDefault()
+                        event.dataTransfer.dropEffect = 'copy'
+                      }}
+                      onDragEnter={() => setThumbnailDropId(slide.id)}
+                      onDragLeave={() => setThumbnailDropId((current) => (current === slide.id ? null : current))}
+                      onDrop={(event) => handleThumbnailDrop(event, slide.id)}
+                      className={cx(
+                        'w-full cursor-pointer rounded-md px-2 py-2 text-left transition',
+                        thumbnailDropId === slide.id ? 'bg-emerald-50' : active ? 'bg-brand-50' : 'hover:bg-slate-50'
+                      )}
+                    >
+                      <div className="flex items-start gap-2">
+                        <div className={cx('mt-8 w-5 text-center text-xs font-semibold', active ? 'text-brand-600' : 'text-slate-400')}>
+                          {index + 1}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <SlideThumbnailPreview slide={slide} pageNumber={index + 1} />
+                          <div className="mt-1 flex items-center gap-2">
+                            <div className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-700">{slide.name}</div>
+                            {slide.time > 0 && <span className="text-[10px] text-slate-400">{slide.time}'</span>}
+                          </div>
+                        </div>
                       </div>
-                      <span className="text-[11px] text-slate-400">{slide.time}'</span>
-                    </div>
-                    {binds.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {binds.map((label) => (
-                          <span key={label} className="inline-flex items-center gap-1 rounded border border-emerald-100 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                            <Sparkles className="w-2.5 h-2.5" /> {label}
-                          </span>
-                        ))}
-                      </div>
+                      {binds.length > 0 && (
+                        <div className="mt-1 ml-7 flex flex-wrap gap-1">
+                          {binds.map((label) => (
+                            <span key={label} className="inline-flex items-center gap-1 rounded border border-emerald-100 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                              <Sparkles className="w-2.5 h-2.5" /> {label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </button>
+                    {slides.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          deleteSlide(slide.id)
+                        }}
+                        aria-label={'删除第 ' + (index + 1) + ' 页'}
+                        className="absolute right-2 top-2 hidden h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-400 shadow-sm hover:border-red-200 hover:bg-red-50 hover:text-red-500 group-hover:flex"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     )}
-                  </button>
+                  </div>
                 )
               })}
             </div>
           </div>
 
-          <div className="border-t border-slate-100 bg-slate-50 p-3 text-xs text-slate-500 flex justify-between">
+          <div className="border-t border-slate-100 bg-white p-3 text-xs text-slate-500 flex justify-between">
             <span>互动绑定</span>
             <strong className="text-slate-700">{stats.binds} 个</strong>
           </div>
@@ -1402,53 +1437,14 @@ export default function CoursewareEditor() {
                     </div>
                     <div>
                       <div className="text-lg font-bold">松开以插入互动模块到本页</div>
-                      <div className="mt-1 text-sm text-slate-500">支持随堂练、抽人回答</div>
+                      <div className="mt-1 text-sm text-slate-500">支持随堂练</div>
                     </div>
                   </div>
                 </div>
               )}
             </div>
-
-            <div className="mt-3 w-full max-w-[800px] rounded-lg border border-slate-200 bg-white p-3 flex items-start gap-3 text-xs">
-              <div className="w-7 h-7 rounded-md bg-brand-50 text-brand-600 flex items-center justify-center flex-none">
-                <PanelRight className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="font-semibold text-slate-700">备课说明</div>
-                <div className="text-slate-500 mt-0.5">{activeSlide.caption}</div>
-              </div>
-            </div>
           </div>
 
-          <div className="h-20 bg-white border-t border-slate-100 flex items-center gap-2 px-4 overflow-x-auto">
-            <span className="text-[11px] text-slate-400 font-semibold border-r border-slate-200 pr-3">缩略图</span>
-            {slides.map((slide, index) => {
-              const active = slide.id === activeSlideId
-              const binds = slideBindLabels(slide)
-              return (
-                <button
-                  key={slide.id}
-                  data-slide-thumb-id={slide.id}
-                  onClick={() => selectSlide(slide.id)}
-                  onDragOver={(event) => {
-                    event.preventDefault()
-                    event.dataTransfer.dropEffect = 'copy'
-                  }}
-                  onDragEnter={() => setThumbnailDropId(slide.id)}
-                  onDragLeave={() => setThumbnailDropId((current) => (current === slide.id ? null : current))}
-                  onDrop={(event) => handleThumbnailDrop(event, slide.id)}
-                  className={cx(
-                    'w-20 h-14 rounded-md border p-1 text-left flex-none transition',
-                    thumbnailDropId === slide.id ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-100' : active ? 'border-brand-500 bg-brand-50' : binds.length ? 'border-emerald-200 bg-white hover:border-brand-300' : 'border-slate-200 bg-white hover:border-brand-300'
-                  )}
-                >
-                  <div className="text-[10px] font-semibold text-slate-600">P{index + 1}</div>
-                  <div className="text-[10px] text-slate-500 truncate mt-0.5">{slide.name}</div>
-                  {binds[0] && <div className="text-[9px] text-emerald-600 mt-0.5 truncate">{binds[0]}</div>}
-                </button>
-              )
-            })}
-          </div>
         </main>
 
         <aside className="order-3 bg-white border-l border-slate-100 flex flex-col min-h-0">
@@ -1516,7 +1512,8 @@ export default function CoursewareEditor() {
             </div>
             {rightTab === 'interact' && (
               <div className="space-y-2">
-                {Object.entries(INTERACTIONS).map(([type, item]) => {
+                {ADDABLE_INTERACTION_TYPES.map((type) => {
+                  const item = INTERACTIONS[type]
                   const Icon = item.icon
                   return (
                     <div
@@ -1726,6 +1723,21 @@ export default function CoursewareEditor() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+function SlideThumbnailPreview({ slide, pageNumber }) {
+  return (
+    <div className="relative aspect-video overflow-hidden rounded border border-slate-200 bg-white shadow-sm">
+      <div className="absolute inset-0 origin-top-left scale-[0.18]">
+        <div className="relative h-[540px] w-[960px] bg-white">
+          <SlideBase slide={slide} pageNumber={pageNumber} preview />
+          {(slide.layers || []).map((layer) => (
+            <Layer key={layer.id} layer={layer} preview />
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

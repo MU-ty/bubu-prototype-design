@@ -5,18 +5,25 @@ import '../../core/widgets/motion.dart';
 import '../notes/notes_overview_page.dart';
 
 class CoursewarePage extends StatefulWidget {
-  const CoursewarePage({super.key});
+  final VoidCallback? onBack;
+
+  const CoursewarePage({super.key, this.onBack});
 
   @override
   State<CoursewarePage> createState() => _CoursewarePageState();
 }
 
 class _CoursewarePageState extends State<CoursewarePage> {
+  bool _libraryOpen = true;
+  bool _categoryOpen = false;
   int _selectedIndex = 0;
   double _zoom = 0.92;
   bool _notePanelOpen = true;
   bool _fullScreen = false;
   _CoursewareTool _tool = _CoursewareTool.none;
+  String _libraryQuery = '';
+  String _librarySubject = '全部';
+  _StudentCourseware _selectedCourseware = _coursewares.first;
   String? _toast;
   Rect? _selectionRect;
   Offset? _selectionStart;
@@ -68,11 +75,66 @@ class _CoursewarePageState extends State<CoursewarePage> {
 
   _CoursewareSlide get _slide => _slides[_selectedIndex];
 
+  static const _coursewares = [
+    _StudentCourseware(
+      title: '8.2 一元一次不等式',
+      subject: '数学',
+      teacher: '张老师',
+      source: '课堂同步',
+      pageCount: 18,
+      duration: '16 分钟',
+      updated: '今天 09:54',
+      syncedAtOrder: 202606060954,
+      lastPage: 2,
+      progress: 0.38,
+      downloaded: true,
+      hasNotes: true,
+      accent: AppColors.brand,
+      tags: ['第1课时', '课后回看', '有笔记'],
+    ),
+  ];
+
+  List<_StudentCourseware> get _filteredCoursewares {
+    final query = _libraryQuery.trim();
+    final result = _coursewares.where((item) {
+      final matchSubject =
+          _librarySubject == '全部' || item.subject == _librarySubject;
+      final matchQuery =
+          query.isEmpty ||
+          item.title.contains(query) ||
+          item.teacher.contains(query) ||
+          item.tags.any((tag) => tag.contains(query));
+      return matchSubject && matchQuery;
+    }).toList();
+    result.sort((a, b) => b.syncedAtOrder.compareTo(a.syncedAtOrder));
+    return result;
+  }
+
   void _go(int next) {
     setState(() {
       _selectedIndex = next.clamp(0, _slides.length - 1);
       _selectionRect = null;
     });
+  }
+
+  void _openCourseware(_StudentCourseware item) {
+    setState(() {
+      _selectedCourseware = item;
+      _libraryOpen = false;
+      _selectedIndex = (item.lastPage - 1).clamp(0, _slides.length - 1);
+      _selectionRect = null;
+      _tool = _CoursewareTool.none;
+      _fullScreen = false;
+      _notePanelOpen = true;
+    });
+  }
+
+  void _handleBack() {
+    if (widget.onBack != null) {
+      widget.onBack!();
+      return;
+    }
+    Navigator.of(context).maybePop();
   }
 
   void _showToast(String text) {
@@ -167,6 +229,9 @@ class _CoursewarePageState extends State<CoursewarePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_libraryOpen) {
+      return _coursewareLibrary();
+    }
     return Material(
       color: AppColors.pageBg,
       child: Stack(
@@ -241,6 +306,682 @@ class _CoursewarePageState extends State<CoursewarePage> {
     );
   }
 
+  Widget _coursewareLibrary() {
+    final items = _filteredCoursewares;
+    return Material(
+      color: AppColors.pageBg,
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _libraryHeader(),
+                const SizedBox(height: 14),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AnimatedContainer(
+                        duration: AppMotion.normal,
+                        curve: AppMotion.easeOut,
+                        width: _categoryOpen ? 174 : 48,
+                        child: _librarySidebar(items.length),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            _libraryToolbar(items.length),
+                            const SizedBox(height: 12),
+                            Expanded(child: _coursewareList(items)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 86,
+            height: 86,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _handleBack,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _libraryHeader() {
+    return Row(
+      children: [
+        InkWell(
+          onTap: _handleBack,
+          borderRadius: BorderRadius.circular(12),
+          child: const SizedBox(
+            width: 52,
+            height: 52,
+            child: Center(
+              child: Icon(
+                Icons.arrow_back_rounded,
+                size: 28,
+                color: AppColors.textTitle,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '课件云空间',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textTitle,
+              ),
+            ),
+            SizedBox(height: 3),
+            Text(
+              '学生个人文件 · 课堂同步 · 可离线回看',
+              style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+            ),
+          ],
+        ),
+        const Spacer(),
+        _librarySearch(),
+      ],
+    );
+  }
+
+  Widget _librarySearch() {
+    return SizedBox(
+      width: 292,
+      height: 42,
+      child: TextField(
+        onChanged: (value) => setState(() => _libraryQuery = value),
+        decoration: InputDecoration(
+          hintText: '搜索课件、老师或标签',
+          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: EdgeInsets.zero,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.brand),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _librarySidebar(int count) {
+    final cachedCount = _coursewares.where((item) => item.downloaded).length;
+    final noteCount = _coursewares.where((item) => item.hasNotes).length;
+    if (!_categoryOpen) {
+      return InkWell(
+        onTap: () => setState(() => _categoryOpen = true),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Container(
+          decoration: _cardDecoration(),
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              _sidebarToggleButton(
+                icon: Icons.chevron_right_rounded,
+                tooltip: '展开分类',
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                '分',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textTitle,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                '类',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textTitle,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: 18,
+                height: 2,
+                decoration: BoxDecoration(
+                  color: AppColors.borderStrong,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const Spacer(),
+              RotatedBox(
+                quarterTurns: 3,
+                child: Text(
+                  '$count 个课件',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
+          ),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '分类',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: AppColors.textTitle,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              _sidebarToggleButton(
+                icon: Icons.chevron_left_rounded,
+                tooltip: '收起分类',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final subject in const ['全部', '数学', '语文', '英语', '科学', '道德与法治'])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _subjectPill(subject),
+            ),
+          const SizedBox(height: 8),
+          const Divider(color: AppColors.border),
+          const SizedBox(height: 12),
+          _libraryMetric('当前结果', '$count 个'),
+          const SizedBox(height: 10),
+          _libraryMetric('本机缓存', '$cachedCount 个'),
+          const SizedBox(height: 10),
+          _libraryMetric('带笔记', '$noteCount 个'),
+          const Spacer(),
+          const Text(
+            '存储空间',
+            style: TextStyle(
+              fontSize: 13,
+              color: AppColors.textTitle,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _storageLine('课件', '0.8 GB', 0.08, AppColors.brand),
+          const SizedBox(height: 12),
+          _storageLine('笔记', '0.2 GB', 0.04, AppColors.subjectPurple),
+        ],
+      ),
+    );
+  }
+
+  Widget _sidebarToggleButton({
+    required IconData icon,
+    required String tooltip,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: () => setState(() => _categoryOpen = !_categoryOpen),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.brandTint,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Icon(icon, size: 19, color: AppColors.brand),
+        ),
+      ),
+    );
+  }
+
+  Widget _libraryMetric(String label, String value) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 12.5,
+            color: AppColors.textTitle,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _libraryToolbar(int count) {
+    return Container(
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: _cardDecoration(),
+      child: Row(
+        children: [
+          Text(
+            '课件列表',
+            style: const TextStyle(
+              color: AppColors.textTitle,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '$count 个文件',
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Spacer(),
+          _smallAction(Icons.schedule_rounded, '按时间排序'),
+        ],
+      ),
+    );
+  }
+
+  Widget _subjectPill(String subject) {
+    final selected = _librarySubject == subject;
+    return InkWell(
+      onTap: () => setState(() => _librarySubject = subject),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.brandTint : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? AppColors.brand.withValues(alpha: 0.35)
+                : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              _subjectIcon(subject),
+              size: 17,
+              color: selected ? AppColors.brand : AppColors.textMuted,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              subject,
+              style: TextStyle(
+                color: selected ? AppColors.brand : AppColors.textBody,
+                fontSize: 13,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _subjectIcon(String subject) {
+    return switch (subject) {
+      '数学' => Icons.functions_rounded,
+      '语文' => Icons.menu_book_rounded,
+      '英语' => Icons.translate_rounded,
+      '科学' => Icons.science_rounded,
+      _ => Icons.folder_copy_rounded,
+    };
+  }
+
+  Widget _coursewareList(List<_StudentCourseware> items) {
+    if (items.isEmpty) {
+      return Container(
+        alignment: Alignment.center,
+        decoration: _cardDecoration(),
+        child: const Text(
+          '没有找到匹配的课件',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: EdgeInsets.zero,
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, index) => _coursewareRow(items[index]),
+    );
+  }
+
+  Widget _coursewareRow(_StudentCourseware item) {
+    return BubuPressable(
+      onTap: () => _openCourseware(item),
+      borderRadius: BorderRadius.circular(16),
+      pressedScale: 0.992,
+      child: Container(
+        height: 120,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: AppColors.cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppShadows.card,
+        ),
+        child: Row(
+          children: [
+            _coursewareCover(item),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            color: AppColors.textTitle,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (item.downloaded)
+                        const Icon(
+                          Icons.download_done_rounded,
+                          size: 16,
+                          color: AppColors.success,
+                        ),
+                      if (item.hasNotes) ...[
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.edit_note_rounded,
+                          size: 16,
+                          color: AppColors.subjectPurple,
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '${item.subject} · ${item.teacher} · ${item.pageCount} 页 · ${item.updated}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 170,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: item.progress,
+                            minHeight: 6,
+                            backgroundColor: AppColors.pageBg,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              item.progress >= 1
+                                  ? AppColors.success
+                                  : AppColors.brand,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        item.progress >= 1 ? '已完成' : '看到第 ${item.lastPage} 页',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _sourceChip(item.source),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => _openCourseware(item),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.brand,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          '打开播放',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _coursewareCover(_StudentCourseware item) {
+    return Container(
+      width: 78,
+      height: 78,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.chromeBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.borderStrong),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 6,
+            decoration: BoxDecoration(
+              color: item.accent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final width in const [46.0, 38.0])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Container(
+                width: width,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.borderStrong,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          const Spacer(),
+          Row(
+            children: [
+              Icon(Icons.slideshow_rounded, size: 15, color: item.accent),
+              const Spacer(),
+              Text(
+                '${item.pageCount}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sourceChip(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.pageBg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11.5,
+          color: AppColors.textBody,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  Widget _storageLine(
+    String label,
+    String value,
+    double progress,
+    Color color,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textBody,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            backgroundColor: AppColors.pageBg,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _smallAction(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: AppColors.brand, size: 17),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textBody,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _topBar() {
     return Container(
       height: 68,
@@ -252,7 +993,13 @@ class _CoursewarePageState extends State<CoursewarePage> {
       child: Row(
         children: [
           InkWell(
-            onTap: () => Navigator.of(context).maybePop(),
+            onTap: () {
+              if (_fullScreen) {
+                _toggleFullScreen();
+                return;
+              }
+              setState(() => _libraryOpen = true);
+            },
             borderRadius: BorderRadius.circular(10),
             child: const Padding(
               padding: EdgeInsets.all(8),
@@ -275,7 +1022,7 @@ class _CoursewarePageState extends State<CoursewarePage> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '数学 · 8.2 一元一次不等式 · 第 ${_selectedIndex + 1}/${_slides.length} 页',
+              '${_selectedCourseware.subject} · ${_selectedCourseware.title} · 第 ${_selectedIndex + 1}/${_slides.length} 页',
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 15, color: AppColors.textMuted),
             ),
@@ -1265,6 +2012,40 @@ class _CoursewarePageState extends State<CoursewarePage> {
 }
 
 enum _CoursewareTool { none, annotate, eraser, select }
+
+class _StudentCourseware {
+  final String title;
+  final String subject;
+  final String teacher;
+  final String source;
+  final int pageCount;
+  final String duration;
+  final String updated;
+  final int syncedAtOrder;
+  final int lastPage;
+  final double progress;
+  final bool downloaded;
+  final bool hasNotes;
+  final Color accent;
+  final List<String> tags;
+
+  const _StudentCourseware({
+    required this.title,
+    required this.subject,
+    required this.teacher,
+    required this.source,
+    required this.pageCount,
+    required this.duration,
+    required this.updated,
+    required this.syncedAtOrder,
+    required this.lastPage,
+    required this.progress,
+    required this.downloaded,
+    required this.hasNotes,
+    required this.accent,
+    required this.tags,
+  });
+}
 
 class _InkStroke {
   final List<Offset> points;

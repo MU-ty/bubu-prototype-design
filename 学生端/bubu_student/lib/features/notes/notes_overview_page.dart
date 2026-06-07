@@ -4,13 +4,8 @@ import '../../app/tokens.dart';
 import '../../core/widgets/status_chip.dart';
 import 'notes_data.dart';
 
-/// S04 课堂笔记 · 课后学科总览。
-///
-/// 1:1 复刻 `S04_课堂笔记_课后学科总览.png`：
-///   - 顶栏：返回 + 「课堂笔记」+ 副标题「按学科整理 · 自动关联每节课」+ 状态胶囊 + 课表
-///   - 左侧「我的学科笔记」：数学/语文 + 英语/科学 两行 2 列 + 道德与法治整宽卡
-///   - 右侧「最近课堂笔记」：手写缩略图 + 学科标签 + 标题 + 共N页 + 打开；底部「全部笔记」
-class NotesOverviewPage extends StatelessWidget {
+/// 课堂笔记 · GoodNotes 式笔记本书架。
+class NotesOverviewPage extends StatefulWidget {
   final VoidCallback? onBack;
   final void Function(SubjectNotes subject)? onOpenSubject;
   final void Function(LessonNote note)? onOpenNote;
@@ -21,6 +16,50 @@ class NotesOverviewPage extends StatelessWidget {
     this.onOpenSubject,
     this.onOpenNote,
   });
+
+  @override
+  State<NotesOverviewPage> createState() => _NotesOverviewPageState();
+}
+
+class _NotesOverviewPageState extends State<NotesOverviewPage> {
+  String _scope = '全部';
+  String _query = '';
+  late final List<_Notebook> _notebooks = [
+    for (final subject in NotesRepository.subjects)
+      _Notebook.fromSubject(subject),
+  ];
+
+  List<_Notebook> get _filteredNotebooks {
+    final query = _query.trim();
+    final result = _notebooks.where((book) {
+      final scopeMatched = _scope == '全部' || book.subject.name == _scope;
+      final queryMatched =
+          query.isEmpty ||
+          book.title.contains(query) ||
+          book.subject.name.contains(query) ||
+          book.recentTitle.contains(query);
+      return scopeMatched && queryMatched;
+    }).toList();
+    result.sort((a, b) => b.updatedOrder.compareTo(a.updatedOrder));
+    return result;
+  }
+
+  void _openNotebook(_Notebook book) {
+    final subject = NotesRepository.subjects.firstWhere(
+      (item) => item.subject.name == book.subject.name,
+      orElse: () => NotesRepository.subjects.first,
+    );
+    widget.onOpenSubject?.call(subject);
+  }
+
+  Future<void> _createNotebook() async {
+    final created = await showDialog<_Notebook>(
+      context: context,
+      builder: (_) => _CreateNotebookDialog(index: _notebooks.length),
+    );
+    if (created == null) return;
+    setState(() => _notebooks.insert(0, created));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,14 +76,14 @@ class NotesOverviewPage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _header(context),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: 14),
             Expanded(
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(child: _leftPanel()),
-                  const SizedBox(width: AppSpacing.lg),
-                  SizedBox(width: 320, child: _rightPanel()),
+                  SizedBox(width: 168, child: _sidebar()),
+                  const SizedBox(width: 16),
+                  Expanded(child: _library()),
                 ],
               ),
             ),
@@ -54,13 +93,11 @@ class NotesOverviewPage extends StatelessWidget {
     );
   }
 
-  // ── 顶栏 ──────────────────────────────────────────────
   Widget _header(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         InkWell(
-          onTap: onBack ?? () => Navigator.of(context).maybePop(),
+          onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
           borderRadius: BorderRadius.circular(AppRadius.button),
           child: const Padding(
             padding: EdgeInsets.all(6),
@@ -76,14 +113,14 @@ class NotesOverviewPage extends StatelessWidget {
           '课堂笔记',
           style: TextStyle(
             fontSize: 26,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w900,
             color: AppColors.textTitle,
             height: 1.1,
           ),
         ),
         const SizedBox(width: 12),
         const Text(
-          '按学科整理 · 自动关联每节课',
+          '笔记本 · 自动同步课堂内容',
           style: TextStyle(fontSize: 14, color: AppColors.textMuted),
         ),
         const Spacer(),
@@ -125,7 +162,7 @@ class NotesOverviewPage extends StatelessWidget {
             '课表',
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: AppColors.brand,
             ),
           ),
@@ -134,277 +171,351 @@ class NotesOverviewPage extends StatelessWidget {
     );
   }
 
-  // ── 左：我的学科笔记 ──────────────────────────────────
-  Widget _leftPanel() {
-    final subjects = NotesRepository.subjects;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _sectionTitle('我的学科笔记', Icons.menu_book_rounded),
-        const SizedBox(height: 14),
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _subjectCard(subjects[0])),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(child: _subjectCard(subjects[1])),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _subjectCard(subjects[2])),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(child: _subjectCard(subjects[3])),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                _subjectCard(subjects[4], wide: true),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _sectionTitle(String text, IconData icon) {
-    return Row(
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(
-            color: AppColors.brandSurface,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: const Icon(
-            Icons.menu_book_rounded,
-            size: 15,
-            color: AppColors.brand,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textTitle,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _subjectCard(SubjectNotes s, {bool wide = false}) {
-    final subject = s.subject;
-    final header = Row(
-      children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(color: subject.color, shape: BoxShape.circle),
-          child: Icon(subject.icon, size: 27, color: Colors.white),
-        ),
-        const SizedBox(width: 14),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  subject.name,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textTitle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${s.lessonCount} 节课',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: subject.color,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
-    );
-
-    return InkWell(
-      onTap: () => onOpenSubject?.call(s),
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        decoration: BoxDecoration(
-          color: subject.bg,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: subject.color.withValues(alpha: 0.18)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            header,
-            const SizedBox(height: 12),
-            Text(
-              '最近：${s.recentTitle}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: AppColors.textBody,
-                height: 1.2,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(
-                  Icons.schedule_rounded,
-                  size: 14,
-                  color: AppColors.textHint,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  s.recentDate,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textHint),
-                ),
-                const Spacer(),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: AppColors.textHint,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── 右：最近课堂笔记 ──────────────────────────────────
-  Widget _rightPanel() {
+  Widget _sidebar() {
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
+      padding: const EdgeInsets.all(12),
+      decoration: _panelDecoration(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.history_rounded,
-                size: 17,
-                color: AppColors.textBody,
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                '最近课堂笔记',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textTitle,
-                ),
-              ),
-              const Spacer(),
-              const Text(
-                '更多',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.brand,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                for (final n in NotesRepository.recent) _recentCard(n),
-              ],
+          const Text(
+            '资料库',
+            style: TextStyle(
+              fontSize: 15,
+              color: AppColors.textTitle,
+              fontWeight: FontWeight.w900,
             ),
           ),
-          const SizedBox(height: 4),
-          _allNotesButton(),
+          const SizedBox(height: 12),
+          _scopeButton('全部', Icons.library_books_rounded),
+          const SizedBox(height: 6),
+          for (final subject in _subjects) ...[
+            _scopeButton(subject.name, subject.icon, color: subject.color),
+            const SizedBox(height: 6),
+          ],
+          const SizedBox(height: 8),
+          const Divider(color: AppColors.border),
+          const SizedBox(height: 10),
+          _metric('笔记本', '${_notebooks.length} 本'),
+          const SizedBox(height: 8),
+          _metric(
+            '总页数',
+            '${_notebooks.fold<int>(0, (sum, b) => sum + b.pageCount)} 页',
+          ),
+          const Spacer(),
+          _storageLine('云空间', 0.28),
+          const SizedBox(height: 8),
+          _storageLine('本地缓存', 0.16),
         ],
       ),
     );
   }
 
-  Widget _recentCard(LessonNote n) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.all(10),
+  Widget _scopeButton(String label, IconData icon, {Color? color}) {
+    final selected = _scope == label;
+    final effective = color ?? AppColors.brand;
+    return InkWell(
+      onTap: () => setState(() => _scope = label),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: AppMotion.fast,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.cardBg,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
+          color: selected ? effective.withValues(alpha: 0.12) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? effective.withValues(alpha: 0.34)
+                : AppColors.border,
+          ),
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _NoteThumb(color: n.subject.color),
-            const SizedBox(width: 12),
+            Icon(
+              icon,
+              size: 17,
+              color: selected ? effective : AppColors.textMuted,
+            ),
+            const SizedBox(width: 8),
             Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? AppColors.textTitle : AppColors.textBody,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textTitle,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _storageLine(String label, double value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppColors.textMuted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: 7,
+            backgroundColor: AppColors.pageBg,
+            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.brand),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _library() {
+    final books = _filteredNotebooks;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _libraryToolbar(books.length),
+        const SizedBox(height: 14),
+        Expanded(
+          child: GridView.builder(
+            padding: EdgeInsets.zero,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: 0.78,
+            ),
+            itemCount: books.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) return _newNotebookCard();
+              return _notebookCard(books[index - 1]);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _libraryToolbar(int count) {
+    return Container(
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: _panelDecoration(),
+      child: Row(
+        children: [
+          Text(
+            _scope == '全部' ? '全部笔记本' : '$_scope笔记本',
+            style: const TextStyle(
+              fontSize: 17,
+              color: AppColors.textTitle,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '$count 本',
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: 230,
+            height: 38,
+            child: TextField(
+              onChanged: (value) => setState(() => _query = value),
+              decoration: InputDecoration(
+                hintText: '搜索笔记本',
+                prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                filled: true,
+                fillColor: AppColors.chromeBg,
+                contentPadding: EdgeInsets.zero,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(13),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(13),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(13),
+                  borderSide: const BorderSide(color: AppColors.brand),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          _toolbarChip(Icons.schedule_rounded, '最近更新'),
+          const SizedBox(width: 10),
+          FilledButton.icon(
+            onPressed: _createNotebook,
+            icon: const Icon(Icons.add_rounded, size: 19),
+            label: const Text('新建笔记本'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(126, 38),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbarChip(IconData icon, String label) {
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: AppColors.textMuted),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textBody,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _newNotebookCard() {
+    return InkWell(
+      onTap: _createNotebook,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: AppColors.borderStrong,
+            width: 1.2,
+            strokeAlign: BorderSide.strokeAlignInside,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: AppColors.brandTint,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Icon(
+                Icons.add_rounded,
+                color: AppColors.brand,
+                size: 28,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '新建笔记本',
+              style: TextStyle(
+                color: AppColors.textTitle,
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _notebookCard(_Notebook book) {
+    return InkWell(
+      onTap: () => _openNotebook(book),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: _NotebookCover(book: book),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(13, 10, 13, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _subjectPill(n.subject),
-                  const SizedBox(height: 6),
                   Text(
-                    n.title,
-                    maxLines: 2,
+                    book.title,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 14.5,
                       color: AppColors.textTitle,
-                      height: 1.25,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Text(
-                        '共 ${n.pageCount} 页',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      const Spacer(),
-                      _openButton(() => onOpenNote?.call(n)),
-                      const SizedBox(width: 2),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: AppColors.textHint,
-                      ),
-                    ],
+                  const SizedBox(height: 5),
+                  Text(
+                    '${book.pageCount} 页 · ${book.updatedLabel}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
@@ -415,126 +526,281 @@ class NotesOverviewPage extends StatelessWidget {
     );
   }
 
-  Widget _subjectPill(NoteSubject s) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: s.bg,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        s.name,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: s.color,
-        ),
-      ),
-    );
-  }
+  BoxDecoration _panelDecoration() => BoxDecoration(
+    color: AppColors.cardBg,
+    borderRadius: BorderRadius.circular(AppRadius.card),
+    border: Border.all(color: AppColors.border),
+    boxShadow: AppShadows.card,
+  );
+}
 
-  Widget _openButton(VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        decoration: BoxDecoration(
-          color: AppColors.brandSurface,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: const Text(
-          '打开',
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.brand,
-          ),
-        ),
-      ),
-    );
-  }
+class _NotebookCover extends StatelessWidget {
+  final _Notebook book;
 
-  Widget _allNotesButton() {
+  const _NotebookCover({required this.book});
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.chromeBg,
-        borderRadius: BorderRadius.circular(AppRadius.button),
-        border: Border.all(color: AppColors.border),
+        color: book.subject.bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: book.subject.color.withValues(alpha: 0.16)),
       ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Stack(
         children: [
-          Icon(Icons.notes_rounded, size: 17, color: AppColors.textBody),
-          SizedBox(width: 8),
-          Text(
-            '全部笔记',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textBody,
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 9,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: book.subject.color,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(14),
+                ),
+              ),
             ),
           ),
-          SizedBox(width: 6),
-          Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.textHint),
+          Positioned(
+            left: 23,
+            top: 18,
+            right: 18,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(book.subject.icon, color: book.subject.color, size: 25),
+                const SizedBox(height: 16),
+                Text(
+                  book.subject.name,
+                  style: TextStyle(
+                    color: book.subject.color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Container(
+                  width: double.infinity,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Container(
+                  width: 86,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            right: 13,
+            bottom: 12,
+            child: Icon(
+              Icons.edit_note_rounded,
+              size: 22,
+              color: book.subject.color.withValues(alpha: 0.75),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// 手写笔记缩略图占位：白底 + 几条灰色「手写」线，模拟笔记预览（无真实图）。
-class _NoteThumb extends StatelessWidget {
-  final Color color;
-  const _NoteThumb({required this.color});
+class _CreateNotebookDialog extends StatefulWidget {
+  final int index;
+
+  const _CreateNotebookDialog({required this.index});
+
+  @override
+  State<_CreateNotebookDialog> createState() => _CreateNotebookDialogState();
+}
+
+class _CreateNotebookDialogState extends State<_CreateNotebookDialog> {
+  late final TextEditingController _controller;
+  NoteSubject _selected = NoteSubject.math;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final title = _controller.text.trim();
+    if (title.isEmpty) return;
+    Navigator.of(context).pop(
+      _Notebook.manual(title: title, subject: _selected, index: widget.index),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 60,
-      height: 78,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      title: const Text(
+        '新建笔记本',
+        style: TextStyle(
+          color: AppColors.textTitle,
+          fontWeight: FontWeight.w900,
+        ),
       ),
-      child: CustomPaint(
-        painter: _ThumbPainter(color: color),
-        size: const Size(60, 78),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                hintText: '笔记本名称',
+                filled: true,
+                fillColor: AppColors.chromeBg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: AppColors.brand),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              '学科',
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final subject in _subjects)
+                  ChoiceChip(
+                    label: Text(subject.name),
+                    selected: identical(_selected, subject),
+                    onSelected: (_) => setState(() => _selected = subject),
+                    labelStyle: TextStyle(
+                      color: identical(_selected, subject)
+                          ? Colors.white
+                          : AppColors.textBody,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    selectedColor: subject.color,
+                    backgroundColor: AppColors.chromeBg,
+                    side: BorderSide(
+                      color: identical(_selected, subject)
+                          ? subject.color
+                          : AppColors.border,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('创建')),
+      ],
     );
   }
 }
 
-class _ThumbPainter extends CustomPainter {
-  final Color color;
-  _ThumbPainter({required this.color});
+class _Notebook {
+  final String title;
+  final NoteSubject subject;
+  final String recentTitle;
+  final String updatedLabel;
+  final int updatedOrder;
+  final int pageCount;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = AppColors.textHint.withValues(alpha: 0.45)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    const padX = 9.0;
-    final ys = [16.0, 27.0, 38.0, 49.0, 60.0];
-    for (var i = 0; i < ys.length; i++) {
-      final w = (i.isEven) ? size.width - padX * 2 : size.width - padX * 2 - 12;
-      canvas.drawLine(Offset(padX, ys[i]), Offset(padX + w, ys[i]), line);
-    }
-    // 一抹学科色的「重点」涂画
-    final accent = Paint()
-      ..color = color.withValues(alpha: 0.55)
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final p = Path()
-      ..moveTo(padX, 70)
-      ..relativeCubicTo(8, -5, 16, 5, 24, -2);
-    canvas.drawPath(p, accent);
+  const _Notebook({
+    required this.title,
+    required this.subject,
+    required this.recentTitle,
+    required this.updatedLabel,
+    required this.updatedOrder,
+    required this.pageCount,
+  });
+
+  factory _Notebook.fromSubject(SubjectNotes subject) {
+    return _Notebook(
+      title: '${subject.subject.name}课堂笔记',
+      subject: subject.subject,
+      recentTitle: subject.recentTitle,
+      updatedLabel: subject.recentDate,
+      updatedOrder: _orderFor(subject.recentDate),
+      pageCount: subject.lessons.fold<int>(
+        0,
+        (sum, lesson) => sum + lesson.pageCount,
+      ),
+    );
   }
 
-  @override
-  bool shouldRepaint(covariant _ThumbPainter old) => old.color != color;
+  factory _Notebook.manual({
+    required String title,
+    required NoteSubject subject,
+    required int index,
+  }) {
+    return _Notebook(
+      title: title,
+      subject: subject,
+      recentTitle: '空白笔记本',
+      updatedLabel: '刚刚',
+      updatedOrder: 900000 + index,
+      pageCount: 0,
+    );
+  }
+
+  static int _orderFor(String label) {
+    if (label.startsWith('今天')) return 800000;
+    if (label.startsWith('昨天')) return 700000;
+    if (label.startsWith('周三')) return 600000;
+    if (label.startsWith('周二')) return 500000;
+    if (label.startsWith('周一')) return 400000;
+    return 100000;
+  }
 }
+
+const _subjects = [
+  NoteSubject.math,
+  NoteSubject.chinese,
+  NoteSubject.english,
+  NoteSubject.science,
+  NoteSubject.moral,
+];

@@ -1,20 +1,55 @@
-# 教材素材打包文件（发群里用，不推送）
-教材素材包.zip
-
 # Local dependency folders
 node_modules/
 **/node_modules/
 
 # Build outputs
 build/
+**/build/
 dist/
+**/dist/
 release/
 **/release/
+output/
+**/output/
+output/**
+**/output/**
 
-# Codex 运行日志
+# Framework caches
+.vite/
+**/.vite/
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Backend local runtime
+backend/storage/
+backend/.venv/
+
+# Environment files
+.env
+.env.*
+!backend/.env.example
+
+# Codex and local worktrees
+.worktrees/
 **/.codex-run-logs/
+**/.playwright-mcp/
 
-# 临时探针 / POC 脚本（作者标注「用完即删」，不入库）
+# Runtime logs
+*.log
+*.out
+*.err
+
+# Temporary probes / local POC scripts
 教师端/teacher-app/probe*.cjs
 教师端/teacher-app/poc-*.cjs
 教师端/teacher-app/font-check.cjs
+
+# Local packaging files sent outside the repository
+教材素材包*.zip
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp

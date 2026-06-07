@@ -352,7 +352,7 @@ export const runtimeStripPanels = [
   { id: 'component', label: '组件', status: 'mock-contract' },
   { id: 'board', label: '白板', status: 'ready' },
   { id: 'split', label: '分屏', status: 'mock-contract' },
-  { id: 'more', label: '更多', status: 'mock-contract' },
+  { id: 'more', label: '更多', status: 'ready' },
   { id: 'dismiss', label: '下课', status: 'ready' },
 ]
 

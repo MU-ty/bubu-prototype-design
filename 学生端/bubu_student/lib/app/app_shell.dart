@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/widgets/bottom_tab_bar.dart';
 import '../core/widgets/motion.dart';
 import '../core/widgets/tablet_frame.dart';
+import '../core/platform_location.dart';
 import '../data/models/homework.dart';
 import '../data/whiteboard_signal_bridge.dart';
 import '../features/classroom/classroom_quiz_page.dart';
@@ -36,6 +37,9 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: _index);
+    if (_index == 0) {
+      replaceBrowserHrefWithHome();
+    }
     _whiteboardSignal.addListener(_handleWhiteboardSignal);
   }
 
