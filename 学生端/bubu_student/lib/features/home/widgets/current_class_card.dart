@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/tokens.dart';
-import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../data/mock_data.dart';
 

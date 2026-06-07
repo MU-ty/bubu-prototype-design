@@ -105,7 +105,7 @@ void main() {
     for (final entry in routes.entries) {
       final err = await _probe(tester, entry.key, entry.value);
       // ignore: avoid_print
-      print('[ROUTE] ${entry.key}: ${err == null ? 'OK' : err}');
+      print('[ROUTE] ${entry.key}: ${err ?? 'OK'}');
       if (err != null) failures.add(err);
     }
 

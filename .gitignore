@@ -25,6 +25,8 @@ output/**
 # Backend local runtime
 backend/storage/
 backend/.venv/
+__pycache__/
+*.py[cod]
 
 # Environment files
 .env
