@@ -38,6 +38,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False)  # teacher | student
+    phone: Mapped[str | None] = mapped_column(String(32), index=True)
     avatar_url: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -172,6 +173,9 @@ class SubmissionAnswer(Base):
     score: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(30), default="pending")  # pending|auto_graded|reviewed
     feedback: Mapped[str | None] = mapped_column(Text)
+    error_tags: Mapped[list | None] = mapped_column(JSONB)
+    ai_confidence: Mapped[float | None] = mapped_column(Float)
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     submission = relationship("HomeworkSubmission", back_populates="answers")
     question = relationship("Question")
@@ -219,6 +223,9 @@ class CoursewarePage(Base):
     courseware_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("coursewares.id"), nullable=False)
     page_no: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str | None] = mapped_column(String(200))
+    image_url: Mapped[str | None] = mapped_column(String(500))
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
     elements_json: Mapped[list | None] = mapped_column(JSONB)
     interaction_json: Mapped[dict | None] = mapped_column(JSONB)
 
@@ -262,7 +269,12 @@ class PracticeSession(Base):
     questions_json: Mapped[list | None] = mapped_column(JSONB)
     courseware_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("coursewares.id"))
     page_no: Mapped[int | None] = mapped_column(Integer)
+    answer_mode: Mapped[str] = mapped_column(String(30), default="handwriting")  # handwriting|choice|fill
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lecture_state_json: Mapped[dict | None] = mapped_column(JSONB)
     pushed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PracticeSubmission(Base):
@@ -273,6 +285,61 @@ class PracticeSubmission(Base):
     practice_session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("practice_sessions.id"), nullable=False)
     student_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     answers_json: Mapped[dict | None] = mapped_column(JSONB)
+    media_urls: Mapped[list | None] = mapped_column(JSONB)
     score: Mapped[float | None] = mapped_column(Float)
-    status: Mapped[str] = mapped_column(String(30), default="submitted")
+    is_correct: Mapped[bool | None] = mapped_column(Boolean)
+    status: Mapped[str] = mapped_column(String(30), default="submitted")  # submitted|grading|auto_graded|reviewed|exception
+    review_status: Mapped[str] = mapped_column(String(30), default="pending")  # pending|auto_graded|manual
+    error_tags: Mapped[list | None] = mapped_column(JSONB)
+    ai_feedback: Mapped[str | None] = mapped_column(Text)
+    ai_confidence: Mapped[float | None] = mapped_column(Float)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CoursewareDistribution(Base):
+    __tablename__ = "courseware_distributions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    courseware_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("coursewares.id"), nullable=False)
+    class_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("classes.id"))
+    student_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    distributed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    source: Mapped[str] = mapped_column(String(30), default="teacher_app")  # teacher_app|whiteboard
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ErrorTag(Base):
+    __tablename__ = "error_tags"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    subject: Mapped[str | None] = mapped_column(String(50))
+    knowledge_point: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LectureFeedback(Base):
+    __tablename__ = "lecture_feedbacks"
+    __table_args__ = (UniqueConstraint("practice_session_id", "student_id", name="uq_lecture_feedback"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    practice_session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("practice_sessions.id"), nullable=False)
+    student_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)  # hand|confused|understood
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    purpose: Mapped[str] = mapped_column(String(40), default="generic")  # practice_answer|homework_answer|capture|courseware
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    url: Mapped[str | None] = mapped_column(String(500))
+    mime_type: Mapped[str | None] = mapped_column(String(100))
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

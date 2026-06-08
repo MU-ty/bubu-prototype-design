@@ -1,290 +1,361 @@
-# 步步原型设计开发索引
+# 步步原型设计规范与索引
 
-更新时间：2026-06-07
-仓库定位：步步数字课堂全量前后端开发仓库。根目录 `README.md` 是唯一保留的文档入口；其它 Markdown、Word、PDF 等分散文档已不再作为仓库文档来源，后续开发说明应优先沉淀到本文件或直接进入代码注释、接口契约和测试用例。
+更新时间：2026-06-08
 
-## 1. 一句话说明
+本仓库是步步数字课堂的全量前后端开发仓库，包含后端 API、教师端、学生端、白板端和课堂实时通信。根目录 `README.md` 是唯一文档入口；其它分散 Markdown、Word、PDF 不作为仓库文档来源。
 
-本仓库承载一套课堂产品链路：教师端备课与作业、学生端平板学习、白板端大屏授课、后端 API 与实时课堂会话。当前项目已经具备可运行的四端基础、种子数据、作业/课堂端到端脚本，以及教师端/学生端/白板端构建能力，后续重点是把 Mock 页面逐步接入统一后端契约。
+README 的作用是记录规范、接口、路径和验证基线，不作为逐步开发任务清单。
 
-## 2. 模块总览
+## 1. 系统范围
 
-| 模块 | 技术栈 | 当前能力 | 入口 |
+| 模块 | 技术栈 | 职责 | 入口 |
 | --- | --- | --- | --- |
-| 后端 | FastAPI、SQLAlchemy、PostgreSQL、JWT、WebSocket | 鉴权、用户/班级、题库、作业、提交、课件、课堂会话、白板互动 API | `backend/app/main.py` |
-| 教师端 | React 18、Vite、Tailwind CSS、Electron | 首页、课件导入/编辑、作业、题库、批阅、讲评、学情等原型页面 | `教师端/teacher-app/src/App.jsx` |
-| 学生端 | Flutter、Material 3、Web/Windows/Android | 平板壳、主页、学习、电子课本、课件、课堂互动、笔记、作业、错题本 | `学生端/bubu_student/lib/main.dart` |
-| 白板端 | React 18、Vite、Electron | 大屏复刻态、悬浮工具、白板运行时、课堂控制、课件/课本/随堂练视图 | `白板端/bubu_whiteboard/src/App.jsx` |
+| 后端 | FastAPI、SQLAlchemy、PostgreSQL、JWT、WebSocket | 用户、班级、题库、作业、课件、课堂会话、白板互动 | `backend/app/main.py` |
+| 教师端 | React 18、Vite、Tailwind CSS、Electron | 教师工作台、课件、题库、作业、批阅、讲评、学情 | `教师端/teacher-app/src/App.jsx` |
+| 学生端 | Flutter、Material 3、Web/Windows/Android | 平板主页、课本、课件、课堂互动、笔记、作业、错题本 | `学生端/bubu_student/lib/main.dart` |
+| 白板端 | React 18、Vite、Electron | 大屏授课、悬浮工具、白板运行时、课堂控制、随堂练 | `白板端/bubu_whiteboard/src/App.jsx` |
 
-## 3. 仓库结构
+## 2. 仓库结构索引
 
 ```text
 .
-├── README.md                         # 唯一项目文档入口
-├── backend/                          # FastAPI 后端
+├── README.md
+├── backend/
 │   ├── app/
-│   │   ├── main.py                   # FastAPI 应用入口
-│   │   ├── config.py                 # 环境配置
-│   │   ├── database.py               # 数据库连接
-│   │   ├── security.py               # JWT/鉴权
-│   │   ├── seed.py                   # 基础账号、学校、班级种子
-│   │   ├── seed_questions.py         # 题库种子
-│   │   ├── routers/                  # HTTP API 路由
-│   │   ├── ws/                       # 课堂 WebSocket
-│   │   ├── models/                   # SQLAlchemy 实体
-│   │   ├── schemas/                  # Pydantic schema
-│   │   ├── services/                 # 作业批改等领域服务
-│   │   └── data/                     # 题库数据
-│   ├── scripts/                      # 后端 E2E 脚本
-│   ├── docker-compose.yml            # 本地 PostgreSQL
+│   │   ├── main.py
+│   │   ├── config.py
+│   │   ├── database.py
+│   │   ├── security.py
+│   │   ├── seed.py
+│   │   ├── seed_questions.py
+│   │   ├── routers/
+│   │   ├── ws/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   └── data/
+│   ├── scripts/
+│   ├── docker-compose.yml
 │   └── requirements.txt
 ├── 教师端/
 │   └── teacher-app/
 │       ├── src/
-│       │   ├── pages/                # 教师工作台页面
-│       │   ├── components/           # 布局与通用组件
-│       │   ├── data/                 # Mock/本地状态
-│       │   ├── lib/                  # 导入、PPTX 渲染等能力
-│       │   └── types/                # 前端类型说明
-│       ├── electron/                 # Electron 主进程与 preload
+│       │   ├── pages/
+│       │   ├── components/
+│       │   ├── data/
+│       │   ├── lib/
+│       │   └── types/
+│       ├── electron/
 │       ├── package.json
 │       └── vite.config.js
 ├── 学生端/
 │   ├── bubu_student/
 │   │   ├── lib/
-│   │   │   ├── app/                  # 应用壳、主题、设计 token
-│   │   │   ├── core/                 # 平台适配与通用控件
-│   │   │   ├── data/                 # Mock、模型、后端契约占位
-│   │   │   └── features/             # 业务页面
-│   │   ├── assets/images/            # 学生端图片与教材页面资源
-│   │   ├── test/                     # Flutter 测试
-│   │   ├── tool/                     # 教材导入工具
-│   │   ├── tools/                    # PDF 转页工具
-│   │   ├── third_party/turnable_page # 本地覆盖翻页依赖
+│   │   │   ├── app/
+│   │   │   ├── core/
+│   │   │   ├── data/
+│   │   │   └── features/
+│   │   ├── assets/images/
+│   │   ├── test/
+│   │   ├── tool/
+│   │   ├── tools/
+│   │   ├── third_party/turnable_page/
 │   │   ├── android/
 │   │   ├── web/
 │   │   ├── windows/
 │   │   └── pubspec.yaml
-│   ├── scripts/                      # 教材下载/整理脚本
-│   ├── 学生端原型图/                 # 视觉参考资源
-│   └── 教材PDF/                      # 教材素材资源
+│   ├── scripts/
+│   ├── 学生端原型图/
+│   └── 教材PDF/
 ├── 白板端/
 │   └── bubu_whiteboard/
 │       ├── src/
-│       │   ├── components/           # 大屏、悬浮、课堂组件
-│       │   ├── runtime/              # 白板运行时层
-│       │   ├── data/                 # 白板场景与运行时数据
-│       │   ├── services/             # Mock API
-│       │   ├── contracts/            # 视觉契约
+│       │   ├── components/
+│       │   ├── runtime/
+│       │   ├── data/
+│       │   ├── services/
+│       │   ├── contracts/
 │       │   ├── hooks/
 │       │   └── styles/
-│       ├── electron/                 # 桌面悬浮层
-│       ├── server/                   # 转换服务
+│       ├── electron/
+│       ├── server/
 │       ├── package.json
 │       └── vite.config.js
-└── .github/workflows/                # 自动化流程
+└── .github/workflows/
 ```
 
-## 4. 本地环境
+## 3. 运行模式规范
 
-建议版本：
+| 项 | 规范 |
+| --- | --- |
+| 业务数据来源 | 业务数据以后端 API 和 PostgreSQL 为准。需要演示数据时写入数据库或种子脚本，不以新增前端 Mock 作为业务来源。 |
+| Mock 文件口径 | 仓库中现存 `mock`、`Mock`、`whiteboardMockApi` 等文件属于历史原型或过渡实现，不作为长期业务契约。 |
+| 前端请求 | 教师端、学生端、白板端统一按 API 模式组织业务读写。 |
+| 后端技术栈 | 后端使用 FastAPI + Python + PostgreSQL。 |
+| 白板端用户 | 白板端使用教师身份登录；学生身份不进入白板端。 |
+| 云空间 | 数据域按用户私有云空间建模：每个老师、学生都有私有资源域。当前后端白板云空间接口映射到教师课件资源，尚无独立 `cloud_space` 表。 |
+| PPT/课件发送 | 教师发送 PPT/课件按班级维度发送，对应课件 `class_id`、课堂会话 `class_id` 和当前页状态。 |
 
-| 工具 | 建议 | 说明 |
-| --- | --- | --- |
-| Node.js | 20+ | 当前本机用 Node 24.11.1 构建通过 |
-| npm | 10+ | 当前本机用 npm 11.6.0 构建通过 |
-| Python | 3.11+ | 当前本机 Python 3.14 可安装后端依赖并通过 E2E |
-| Docker Desktop | 最新稳定版 | 后端 PostgreSQL 本地容器依赖 |
-| Flutter | 3.41.9 或满足 `pubspec.yaml` | 学生端 Dart 约束为 `^3.11.5` |
-| Java | JDK 21 | Android 构建不要用 JDK 25；Kotlin/Gradle 会解析失败 |
-| Visual Studio Build Tools | 2022 + C++ 桌面构建 | 学生端 Windows 构建需要 |
-
-重要环境提醒：
-
-- C 盘空间不足会导致 Flutter 测试或构建卡住、编译失败。建议把 `TEMP`、`TMP`、`PUB_CACHE`、`GRADLE_USER_HOME` 指向 D 盘或项目内忽略目录。
-- 学生端 Windows/Android release 在中文路径下可能出现 `app.dill` 路径转码问题。若遇到该问题，可临时创建英文路径目录联接后构建，例如把 `D:\codex_bubu_student` 指向 `D:\project\步步原型设计\学生端\bubu_student`。
-- 后端 E2E 需要 Docker Desktop 引擎真正启动，仅 Windows 服务启动不等于 Linux 引擎可用。
-
-## 5. 后端开发索引
-
-### 5.1 启动
+## 4. 后端启动索引
 
 ```powershell
 cd backend
-copy .env.example .env
 docker compose up -d
+pip install -r requirements.txt
+python -m app.seed
+python -m app.seed_questions
+uvicorn app.main:app --host 127.0.0.1 --port 3000
+```
 
+可选本地虚拟环境：
+
+```powershell
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-
-python -m app.seed
-python -m app.seed_questions
-
-uvicorn app.main:app --host 127.0.0.1 --port 3000 --reload
 ```
 
-默认服务地址：
+默认后端地址：
 
 ```text
 http://127.0.0.1:3000
 ```
 
-### 5.2 种子账号
+## 5. 后端 API 契约索引
 
-| 角色 | 账号 | 密码 | 用途 |
+### 5.1 Base URL
+
+| 范围 | Base |
+| --- | --- |
+| 核心业务 API | `http://127.0.0.1:3000/api/v1` |
+| 白板业务 API | `http://127.0.0.1:3000/api/whiteboard` |
+| WebSocket | `ws://127.0.0.1:3000/ws/v1/sessions/{sessionId}` |
+
+注意：白板 API 不挂在 `/api/v1` 下，而是挂在 `/api/whiteboard` 下。
+
+### 5.2 Auth 与用户
+
+| 方法 | 路径 | 说明 | 文件 |
 | --- | --- | --- | --- |
-| 教师 | `wangsy` | `bubu123` | 教师端、白板端联调 |
-| 教师 | `liwq` | `bubu123` | 教师端备选账号 |
-| 学生 | `stu001` | `bubu123` | 学生端主联调账号 |
-| 学生 | `stu002` | `bubu123` | 班级学生样本 |
-| 学生 | `stu003` | `bubu123` | 班级学生样本 |
+| `POST` | `/auth/register` | 注册教师或学生 | `backend/app/routers/auth.py` |
+| `POST` | `/auth/login` | `{ account, password, deviceType: teacher|student }` | `backend/app/routers/auth.py` |
+| `GET` | `/me` | 当前用户资料 | `backend/app/routers/users.py` |
+| `GET` | `/me/classes` | 当前教师任教班级 | `backend/app/routers/users.py` |
 
-### 5.3 API 命名空间
+### 5.3 Questions，教师侧
 
-| 前缀 | 文件 | 用途 |
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `GET` | `/questions` | 题库列表，支持筛选 | `backend/app/routers/questions.py` |
+| `GET` | `/questions/{id}` | 题目详情 | `backend/app/routers/questions.py` |
+
+### 5.4 Homework，教师侧
+
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `GET` | `/homeworks?status=draft|published_reviewing|review_pending` | 作业列表 | `backend/app/routers/homeworks.py` |
+| `POST` | `/homeworks` | 创建草稿 | `backend/app/routers/homeworks.py` |
+| `GET` | `/homeworks/{id}` | 作业详情 | `backend/app/routers/homeworks.py` |
+| `PATCH` | `/homeworks/{id}` | 更新作业 | `backend/app/routers/homeworks.py` |
+| `PUT` | `/homeworks/{id}/questions?mode=replace` | 设置题目 | `backend/app/routers/homeworks.py` |
+| `POST` | `/homeworks/{id}/publish` | 发布作业 | `backend/app/routers/homeworks.py` |
+| `DELETE` | `/homeworks/{id}` | 删除草稿 | `backend/app/routers/homeworks.py` |
+| `GET` | `/homeworks/{id}/submissions` | 提交列表 | `backend/app/routers/homeworks.py` |
+| `POST` | `/homeworks/{id}/reviews/batch-auto` | 批量自动批改 | `backend/app/routers/homeworks.py` |
+| `GET` | `/homeworks/{id}/error-analysis` | 错因分析 | `backend/app/routers/homeworks.py` |
+
+### 5.5 Homework，学生侧
+
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `GET` | `/student/homework` | 学生作业列表 | `backend/app/routers/student.py` |
+| `GET` | `/student/homework/{id}` | 作业详情 | `backend/app/routers/student.py` |
+| `POST` | `/student/homework/submit` | 提交作业 | `backend/app/routers/student.py` |
+| `GET` | `/student/homework/{id}/result` | 作业结果 | `backend/app/routers/student.py` |
+| `GET` | `/student/wrong-book` | 错题本 | `backend/app/routers/student.py` |
+
+### 5.6 Courseware
+
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `GET` | `/coursewares` | 教师课件列表 | `backend/app/routers/coursewares.py` |
+| `POST` | `/coursewares` | 保存 deck JSON | `backend/app/routers/coursewares.py` |
+| `GET` | `/coursewares/{id}` | 教师课件详情 | `backend/app/routers/coursewares.py` |
+| `PATCH` | `/coursewares/{id}` | 更新课件 | `backend/app/routers/coursewares.py` |
+| `POST` | `/coursewares/import/upload` | 上传导入课件 | `backend/app/routers/coursewares.py` |
+| `GET` | `/student/courseware` | 学生可见课件列表 | `backend/app/routers/student.py` |
+| `GET` | `/student/courseware/current` | 学生当前课堂课件 | `backend/app/routers/student.py` |
+| `GET` | `/student/courseware/{id}` | 学生课件详情 | `backend/app/routers/student.py` |
+
+### 5.7 Whiteboard，教师 JWT
+
+以下路径均以 `http://127.0.0.1:3000/api/whiteboard` 为 Base。
+
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `POST` | `/teachers/login` | 白板端教师登录，委托教师账号登录 | `backend/app/routers/whiteboard.py` |
+| `GET` | `/cloud/resources` | 教师云空间课件资源，当前接口要求 `teacherId` query | `backend/app/routers/whiteboard.py` |
+| `GET` | `/sessions/current` | 获取或创建当前活跃课堂 | `backend/app/routers/whiteboard.py` |
+| `GET` | `/sessions/current/students` | 当前课堂学生在线状态 | `backend/app/routers/whiteboard.py` |
+| `GET` | `/courseware/{id}` | 白板端读取课件 | `backend/app/routers/whiteboard.py` |
+| `POST` | `/courseware/{id}/page` | 推送课件页码，广播 `page_changed` | `backend/app/routers/whiteboard.py` |
+| `POST` | `/practices/live/push` | 对当前活跃课堂推送随堂练 | `backend/app/routers/whiteboard.py` |
+| `POST` | `/practices/{sessionId}/push` | 推送随堂练；当前实现仍取教师活跃课堂 | `backend/app/routers/whiteboard.py` |
+| `GET` | `/practices/{sessionId}/progress` | 查询随堂练提交进度（含逐生明细、正确率） | `backend/app/routers/whiteboard.py` |
+| `POST` | `/practices/{sessionId}/review` | 教师人工评阅改判，体 `{ studentId, isCorrect?, score? }` | `backend/app/routers/whiteboard.py` |
+| `POST` | `/practices/{sessionId}/lecture` | 进入讲解阶段并广播典型案例，体 `{ studentId?, phase }` | `backend/app/routers/whiteboard.py` |
+
+### 5.8 Class session 与提交批阅
+
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `POST` | `/class-sessions/start` | 启动课堂会话 | `backend/app/routers/class_sessions.py` |
+| `GET` | `/class-sessions/active` | 查询活跃课堂 | `backend/app/routers/class_sessions.py` |
+| `GET` | `/submissions/{submission_id}/review` | 获取提交批阅详情 | `backend/app/routers/submissions.py` |
+| `POST` | `/submissions/{submission_id}/grade` | 手动评分 | `backend/app/routers/submissions.py` |
+
+### 5.9 WebSocket
+
+```text
+/ws/v1/sessions/{sessionId}?token=...&clientId=...
+```
+
+| 事件 | 方向 | 说明 |
 | --- | --- | --- |
-| `/api/v1/health` | `backend/app/routers/health.py` | 健康检查 |
-| `/api/v1/auth/*` | `backend/app/routers/auth.py` | 注册、登录 |
-| `/api/v1/me*` | `backend/app/routers/users.py` | 当前用户、教师班级 |
-| `/api/v1/questions*` | `backend/app/routers/questions.py` | 题库列表与详情 |
-| `/api/v1/homeworks*` | `backend/app/routers/homeworks.py` | 教师作业创建、选题、发布、提交列表、错因分析 |
-| `/api/v1/submissions*` | `backend/app/routers/submissions.py` | 教师批阅与评分 |
-| `/api/v1/student/*` | `backend/app/routers/student.py` | 学生端课件、作业、提交、结果、错题本、课堂会话 |
-| `/api/v1/coursewares*` | `backend/app/routers/coursewares.py` | 课件列表、保存、导入上传 |
-| `/api/v1/class-sessions*` | `backend/app/routers/class_sessions.py` | 课堂会话启动与查询 |
-| `/api/whiteboard/*` | `backend/app/routers/whiteboard.py` | 白板云空间、当前课堂、翻页、随堂练推送与进度 |
-| `/ws/v1/sessions/{session_id}` | `backend/app/ws/routes.py` | 课堂实时消息 |
+| `page_changed` | 服务端广播 | 白板端切换课件页后广播 |
+| `practice_push` | 服务端广播 | 白板端推送随堂练后广播 |
+| `pong` | 服务端返回 | 客户端发送文本 `ping` 后返回 |
+| `practice_submission_graded` | 服务端广播 | 学生随堂练作答被 AI/人工批阅后广播；白板看板据此实时刷新 |
+| `practice_lecture` | 服务端广播 | 教师进入讲解阶段广播，可携带典型案例 `case` |
 
-### 5.4 关键业务流
+`token` 可选；传入时后端解码 JWT，并使用 `role:sub` 作为连接标识。无 token 时使用 `clientId` 或 `anonymous`。
 
-作业流：
+## 6. 数据库与数据域索引
 
-1. 教师登录：`POST /api/v1/auth/login`
-2. 教师取题：`GET /api/v1/questions`
-3. 教师建作业：`POST /api/v1/homeworks`
-4. 教师选题：`PUT /api/v1/homeworks/{homework_id}/questions?mode=replace`
-5. 教师发布：`POST /api/v1/homeworks/{homework_id}/publish`
-6. 学生查作业：`GET /api/v1/student/homework`
-7. 学生提交：`POST /api/v1/student/homework/submit`
-8. 教师查提交：`GET /api/v1/homeworks/{homework_id}/submissions`
-9. 学生查结果：`GET /api/v1/student/homework/{homework_id}/result`
+数据库：PostgreSQL，开发环境通过 `backend/docker-compose.yml` 启动。
 
-课堂/白板流：
+当前后端启动时通过 `Base.metadata.create_all(bind=engine)` 创建表；仓库目前没有独立迁移目录。
 
-1. 教师登录
-2. 教师保存课件：`POST /api/v1/coursewares`
-3. 白板获取当前课堂：`GET /api/whiteboard/sessions/current`
-4. 白板推送课件页：`POST /api/whiteboard/courseware/{courseware_id}/page`
-5. 白板推送随堂练：`POST /api/whiteboard/practices/live/push`
-6. 学生查当前课堂：`GET /api/v1/student/classroom/session`
-7. 学生提交随堂练：`POST /api/v1/student/classroom/practice/submit`
-8. 教师查进度：`GET /api/whiteboard/practices/{session_id}/progress`
+| 表/实体 | 用途 | 文件 |
+| --- | --- | --- |
+| `schools` | 学校 | `backend/app/models/entities.py` |
+| `users` | 教师、学生账号 | `backend/app/models/entities.py` |
+| `classes` | 班级 | `backend/app/models/entities.py` |
+| `teacher_class_subjects` | 教师任教班级和学科 | `backend/app/models/entities.py` |
+| `student_enrollments` | 学生入班关系 | `backend/app/models/entities.py` |
+| `questions` | 题库 | `backend/app/models/entities.py` |
+| `homeworks` | 作业 | `backend/app/models/entities.py` |
+| `homework_questions` | 作业题目 | `backend/app/models/entities.py` |
+| `homework_submissions` | 作业提交 | `backend/app/models/entities.py` |
+| `submission_answers` | 作答明细 | `backend/app/models/entities.py` |
+| `wrong_book_items` | 错题本 | `backend/app/models/entities.py` |
+| `coursewares` | 课件主表，含教师、班级、deck JSON | `backend/app/models/entities.py` |
+| `courseware_pages` | 课件页 | `backend/app/models/entities.py` |
+| `courseware_media` | 课件媒体 | `backend/app/models/entities.py` |
+| `class_sessions` | 课堂会话 | `backend/app/models/entities.py` |
+| `practice_sessions` | 随堂练会话 | `backend/app/models/entities.py` |
+| `practice_submissions` | 随堂练提交 | `backend/app/models/entities.py` |
 
-### 5.5 后端验证
+种子入口：
 
 ```powershell
 cd backend
-python -m compileall -q app scripts
-python scripts\test_homework_flow.py
-python scripts\test_classroom_flow.py
+python -m app.seed
+python -m app.seed_questions
 ```
 
-`test_homework_flow.py` 和 `test_classroom_flow.py` 要求本地 API 已在 `127.0.0.1:3000` 运行，且数据库已经完成种子数据初始化。
+种子账号：
 
-## 6. 教师端开发索引
+| 角色 | 账号 | 密码 |
+| --- | --- | --- |
+| 教师 | `wangsy` | `bubu123` |
+| 教师 | `liwq` | `bubu123` |
+| 学生 | `stu001` | `bubu123` |
+| 学生 | `stu002` | `bubu123` |
+| 学生 | `stu003` | `bubu123` |
 
-### 6.1 启动与构建
+## 7. 教师端索引与规范
 
-```powershell
-cd 教师端\teacher-app
-npm install
-npm run dev
-```
+### 7.1 路由与部署
 
-默认开发地址：
+| 项 | 现状/规范 | 文件 |
+| --- | --- | --- |
+| 路由模式 | 使用 `HashRouter`，路径形态为 `#/home` | `教师端/teacher-app/src/main.jsx` |
+| Vite base | Web 模式为 `/bubu-prototype-design/`；Electron 模式为 `./` | `教师端/teacher-app/vite.config.js` |
+| GitHub Pages 子路径 | 静态资源路径受 Vite base 影响 | `教师端/teacher-app/vite.config.js` |
+| 401 跳转 | 路由跳转目标应兼容 Hash 模式，例如 `#/login` | 教师端 API 层规范 |
 
-```text
-http://127.0.0.1:5173/bubu-prototype-design/#/home
-```
+### 7.2 API 层命名规范
 
-常用命令：
-
-```powershell
-npm run build
-npm run preview
-npm run electron
-npm run electron:smoke
-npm run electron:pack
-```
-
-### 6.2 页面索引
-
-| 文件 | 页面/能力 |
+| 规范项 | 路径/键名 |
 | --- | --- |
+| 统一 HTTP client | `教师端/teacher-app/src/lib/api.js` |
+| JWT 存储 | 真后端客户端使用 `localStorage['bubu:teacher-token']`（定义于 `src/lib/api.js`，`src/lib/auth.jsx` 复用其 `getToken/setToken`） |
+| 作业业务封装 | `教师端/teacher-app/src/lib/homeworkApi.js` |
+| 课件业务封装 | `教师端/teacher-app/src/lib/coursewareApi.js` |
+| 题库业务封装 | `教师端/teacher-app/src/lib/questionBankApi.js` |
+| 鉴权上下文 | `AuthContext` |
+| 路由保护 | `RequireAuth` 包裹 Layout 路由 |
+
+当前仓库已确认 `HashRouter` 和 Vite base；上述 API 封装文件名属于接口层规范命名，当前检出代码中尚未全部存在。
+
+### 7.3 当前代码入口
+
+| 路径 | 用途 |
+| --- | --- |
+| `src/App.jsx` | 路由表 |
 | `src/pages/Home.jsx` | 教师首页 |
 | `src/pages/Courseware.jsx` | 课件入口 |
 | `src/pages/CoursewareImport.jsx` | 课件导入 |
 | `src/pages/CoursewareEditor.jsx` | 课件编辑 |
-| `src/pages/Homework*.jsx` | 作业主页、分层、布局、待发布等 |
+| `src/pages/Homework*.jsx` | 作业相关页面 |
 | `src/pages/HomeworkSelect.jsx` | 作业选题 |
 | `src/pages/HomeworkReview.jsx` | 作业批阅 |
 | `src/pages/QuestionBank.jsx` | 题库 |
 | `src/pages/Analytics.jsx` | 学情分析 |
 | `src/pages/ErrorAnalysis.jsx` | 错因分析 |
 | `src/pages/LectureGen.jsx` | 讲评生成 |
-| `src/pages/KnowledgeGraph.jsx` | 知识图谱 |
-| `src/pages/PptxPoc.jsx` | PPTX 渲染验证 |
-
-### 6.3 组件与数据入口
-
-| 路径 | 用途 |
-| --- | --- |
-| `src/components/Layout.jsx` | 页面外壳 |
-| `src/components/Sidebar.jsx` | 侧边导航 |
-| `src/components/TopBar.jsx` | 顶部栏 |
-| `src/components/StepBar.jsx` | 流程步骤 |
-| `src/components/QuestionCart.jsx` | 题目篮 |
-| `src/data/` | 本地 Mock、班级、题库、作业状态 |
-| `src/lib/importEngine.js` | 课件导入统一入口 |
-| `src/lib/pptxRender/` | PPTX 转换后的渲染模型 |
+| `src/lib/importEngine.js` | 课件导入引擎 |
+| `src/lib/pptxRender/` | PPTX 渲染 |
 | `electron/main.js` | Electron 主进程 |
 | `electron/preload.cjs` | 桌面桥接 |
 
-### 6.4 接后端优先级
-
-1. 新建统一 API client，先接鉴权、班级、题库、作业。
-2. 把 `src/data/homeworkStore.js` 与 `src/data/*Mock*` 中的作业和题库数据替换为 API 数据。
-3. 课件导入先保留本地解析，再把保存结果落到 `POST /api/v1/coursewares`。
-4. 作业发布后使用后端 `publish`，不要只改本地状态。
-5. 批阅页对齐 `submissions` 与 `reviews` 接口。
-
-## 7. 学生端开发索引
-
-### 7.1 启动
+### 7.4 命令索引
 
 ```powershell
-cd 学生端\bubu_student
-flutter pub get
-flutter run -d web-server --web-port 8765
+cd 教师端\teacher-app
+npm install
+npm run dev
+npm run build
+npm run electron:smoke
 ```
 
-默认访问：
+## 8. 学生端索引与规范
+
+学生端是 Flutter 应用，不是 React 应用，路径为：
 
 ```text
-http://127.0.0.1:8765
+学生端/bubu_student/
 ```
 
-其它运行方式：
+### 8.1 API 模式规范
 
-```powershell
-flutter run -d windows
-flutter run -d <device-id>
-```
+| 项 | 路径/说明 |
+| --- | --- |
+| HTTP 客户端归属 | `学生端/bubu_student/lib/core/api/` |
+| 作业数据聚合 | `学生端/bubu_student/lib/data/learning_store.dart` |
+| 白板课堂信号 | `学生端/bubu_student/lib/data/whiteboard_signal_bridge.dart` |
+| 学生端接口契约占位 | `学生端/bubu_student/lib/data/student_backend_contract.dart` |
+| 学生课件 API | `/api/v1/student/courseware/*` |
+| 作业结果 | 使用后端 `/student/homework/{id}/result` 数据结构 |
+| 课堂翻页 | 通过 WebSocket `page_changed` 同步 |
 
-### 7.2 调试页面参数
+当前仓库仍存在 `mock_data.dart`、`mock_quiz_data.dart` 等历史原型数据文件；这些文件不作为 API 模式业务契约。
 
-学生端支持通过 `?page=` 直达页面，便于截图、路由测试和页面验收。
+### 8.2 调试页面索引
+
+学生端支持通过 `?page=` 直达部分页面。
 
 | 参数 | 页面 |
 | --- | --- |
@@ -309,42 +380,31 @@ flutter run -d <device-id>
 | `notes-edit` | 笔记编辑 |
 | `study` | 学习 Tab |
 
-示例：
-
-```text
-http://127.0.0.1:8765/?page=notes-edit
-```
-
-### 7.3 代码索引
+### 8.3 代码入口
 
 | 路径 | 用途 |
 | --- | --- |
 | `lib/main.dart` | 应用入口、调试路由 |
-| `lib/app/app_shell.dart` | 底部 Tab 应用壳 |
-| `lib/app/tokens.dart` | 颜色、圆角、阴影、间距 token |
+| `lib/app/app_shell.dart` | 应用壳 |
+| `lib/app/tokens.dart` | 设计 token |
 | `lib/app/theme.dart` | Material 主题 |
-| `lib/core/widgets/tablet_frame.dart` | Web/Windows 平板外框 |
-| `lib/data/student_backend_contract.dart` | 学生端后端契约占位，后续接 API 先看这里 |
-| `lib/data/learning_store.dart` | 当前作业/学习 Mock 状态 |
-| `lib/data/whiteboard_signal_bridge.dart` | 白板课堂信号桥 |
-| `lib/features/home/` | 学生主页 |
+| `lib/core/widgets/tablet_frame.dart` | 平板外框 |
+| `lib/features/home/` | 首页 |
 | `lib/features/study/` | 学习页 |
 | `lib/features/textbook/` | 电子课本 |
 | `lib/features/courseware/` | 课件 |
-| `lib/features/classroom/` | 课堂互动与讲解 |
-| `lib/features/notes/` | 课堂笔记 |
+| `lib/features/classroom/` | 课堂互动 |
+| `lib/features/notes/` | 笔记 |
 | `lib/features/homework/` | 作业、结果、错题本 |
 | `lib/features/_shared/handwriting/` | 手写画布 |
-| `assets/images/textbook_covers/` | 教材封面 |
-| `assets/images/textbook_pages/` | 教材页面 |
-| `tool/import_textbooks.py` | 教材导入 |
-| `tools/pdf_to_pages.py` | PDF 转图片页 |
-| `test/` | Flutter 页面/路由测试 |
+| `test/` | Flutter 测试 |
 
-### 7.4 测试与构建
+### 8.4 命令索引
 
 ```powershell
 cd 学生端\bubu_student
+flutter pub get
+flutter run -d web-server --web-port 8765
 flutter analyze
 flutter test
 flutter build web --release
@@ -352,56 +412,28 @@ flutter build windows --release
 flutter build apk --release
 ```
 
-本地覆盖依赖测试：
+Web 开发常见环境点：`8765` 端口若被旧 Flutter 进程占用，需要结束旧进程并硬刷新浏览器。
 
-```powershell
-cd 学生端\bubu_student\third_party\turnable_page
-flutter test
-```
-
-Android 构建建议显式使用 JDK 21：
+Android 构建 Java 版本口径：
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.8.9-hotspot'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-flutter build apk --release
 ```
 
-若 C 盘空间不足，可把缓存放到项目盘：
+## 9. 白板端索引与规范
 
-```powershell
-$env:TEMP = "$PWD\.codex-run-logs\tmp"
-$env:TMP = "$PWD\.codex-run-logs\tmp"
-$env:PUB_CACHE = "$PWD\.codex-run-logs\pub-cache"
-$env:GRADLE_USER_HOME = "$PWD\.codex-run-logs\gradle-home"
-```
+### 9.1 身份与数据
 
-## 8. 白板端开发索引
+| 项 | 规范 |
+| --- | --- |
+| 登录身份 | 白板端使用教师表登录 |
+| 注册 | 白板端不开放注册入口 |
+| 学生访问 | 学生身份不进入白板端 |
+| 云空间 | 教师 JWT 下读取教师资源 |
+| 课堂发送 | 课件/PPT 按班级发送，依赖当前课堂会话 |
 
-### 8.1 启动与构建
-
-```powershell
-cd 白板端\bubu_whiteboard
-npm install
-npm run dev
-```
-
-默认开发地址：
-
-```text
-http://127.0.0.1:5180/
-```
-
-常用命令：
-
-```powershell
-npm run build
-npm run preview
-npm run desktop
-npm run convert
-```
-
-### 8.2 访问入口
+### 9.2 访问入口
 
 | URL | 用途 |
 | --- | --- |
@@ -410,7 +442,7 @@ npm run convert
 | `http://127.0.0.1:5180/?view=B01` | 指定复刻视图 |
 | `http://127.0.0.1:5180/?view=W01P&runtime=1` | 指定运行态白板视图 |
 
-### 8.3 代码索引
+### 9.3 代码入口
 
 | 路径 | 用途 |
 | --- | --- |
@@ -429,69 +461,63 @@ npm run convert
 | `src/runtime/RuntimeInkLayer.jsx` | 墨迹层 |
 | `src/runtime/RuntimeSelectionLayer.jsx` | 选择层 |
 | `src/runtime/RuntimeCaptureLayer.jsx` | 截图层 |
-| `src/data/whiteboardModel.js` | 场景模型 |
-| `src/data/whiteboardRuntime.js` | 运行时数据 |
-| `src/services/whiteboardMockApi.js` | 白板 Mock API |
-| `src/styles/replica.css` | 复刻样式 |
-| `electron/main.cjs` | 桌面悬浮层主进程 |
+| `src/services/whiteboardMockApi.js` | 历史 Mock API 文件，不作为长期契约 |
+| `electron/main.cjs` | Electron 主进程 |
 | `server/convert-server.mjs` | 转换服务 |
 
-### 8.4 接后端优先级
+### 9.4 命令索引
 
-1. 用 `/api/whiteboard/sessions/current` 替换当前课堂 Mock。
-2. 用 `/api/whiteboard/cloud/resources` 替换云空间资源列表。
-3. 用 `/api/whiteboard/courseware/{courseware_id}/page` 做翻页推送。
-4. 用 `/api/whiteboard/practices/live/push` 做随堂练推送。
-5. 用 `/api/whiteboard/practices/{session_id}/progress` 做提交进度。
-6. 课堂实时变化通过 `/ws/v1/sessions/{session_id}` 统一广播到学生端。
+```powershell
+cd 白板端\bubu_whiteboard
+npm install
+npm run dev
+npm run build
+npm run desktop
+```
 
-白板端目前没有单独自动化测试脚本；最低检查是 `npm run build`。桌面悬浮层会常驻托盘，不建议直接作为无人值守测试入口。
+白板端目前没有独立自动化测试脚本；构建基线为 `npm run build`。
 
-## 9. 跨端联调路线
+## 10. 跨端契约索引
 
-### 9.1 第一阶段：统一登录和身份
-
-- 教师端、白板端使用 `deviceType=teacher` 登录。
-- 学生端使用 `deviceType=student` 登录。
-- 前端统一保存 `accessToken`，所有业务请求带 `Authorization: Bearer <token>`。
-- 教师端从 `/api/v1/me/classes` 获取任教班级。
-- 学生端从 `/api/v1/student/me` 获取班级归属。
-
-### 9.2 第二阶段：作业闭环
-
-- 教师端题库页接 `/api/v1/questions`。
-- 教师端创建作业接 `/api/v1/homeworks`。
-- 教师端选题接 `/api/v1/homeworks/{homework_id}/questions`。
-- 教师端发布接 `/api/v1/homeworks/{homework_id}/publish`。
-- 学生端作业列表接 `/api/v1/student/homework`。
-- 学生端提交接 `/api/v1/student/homework/submit`。
-- 教师端批阅接 `/api/v1/submissions/{submission_id}/review` 和 `/grade`。
-- 错题本接 `/api/v1/student/wrong-book`。
-
-### 9.3 第三阶段：课件和课堂
-
-- 教师端课件保存接 `/api/v1/coursewares`。
-- 白板端云空间读取同一课件资源。
-- 白板端翻页推送更新 `ClassSession.current_page` 并广播 WebSocket。
-- 学生端课堂页监听课堂状态与实时消息。
-- 随堂练由白板端推送，学生端提交，教师/白板端看进度。
-
-### 9.4 第四阶段：去 Mock 化
-
-优先处理这些 Mock 边界：
-
-| 端 | 位置 | 替换方向 |
+| 契约 | 后端端点 | 相关前端 |
 | --- | --- | --- |
-| 教师端 | `src/data/` | API client + 后端状态 |
-| 教师端 | 作业、题库、课件页面 | 分批接真实接口 |
-| 学生端 | `lib/data/student_backend_contract.dart` | 固化学生端 API 契约 |
-| 学生端 | `lib/data/learning_store.dart` | 接作业、错题、课堂接口 |
-| 白板端 | `src/services/whiteboardMockApi.js` | 接 `/api/whiteboard/*` |
-| 白板端/学生端 | WebSocket 信号 | 接 `/ws/v1/sessions/{session_id}` |
+| 教师登录 | `POST /api/v1/auth/login` | 教师端、白板端 |
+| 学生登录 | `POST /api/v1/auth/login` | 学生端 |
+| 教师班级 | `GET /api/v1/me/classes` | 教师端 |
+| 学生班级 | `GET /api/v1/student/me` | 学生端 |
+| 题库 | `GET /api/v1/questions` | 教师端 |
+| 作业创建 | `POST /api/v1/homeworks` | 教师端 |
+| 作业发布 | `POST /api/v1/homeworks/{id}/publish` | 教师端 |
+| 学生作业列表 | `GET /api/v1/student/homework` | 学生端 |
+| 学生提交作业 | `POST /api/v1/student/homework/submit` | 学生端 |
+| 作业结果 | `GET /api/v1/student/homework/{id}/result` | 学生端 |
+| 课件保存 | `POST /api/v1/coursewares` | 教师端 |
+| 学生课件 | `GET /api/v1/student/courseware/*` | 学生端 |
+| 白板云空间 | `GET /api/whiteboard/cloud/resources` | 白板端 |
+| 当前课堂 | `GET /api/whiteboard/sessions/current` | 白板端 |
+| 课堂学生 | `GET /api/whiteboard/sessions/current/students` | 白板端 |
+| 白板翻页 | `POST /api/whiteboard/courseware/{id}/page` | 白板端、学生端 WS |
+| 随堂练推送 | `POST /api/whiteboard/practices/live/push` | 白板端、学生端 WS |
+| 随堂练提交 | `POST /api/v1/student/classroom/practice/submit` | 学生端 |
+| 随堂练进度 | `GET /api/whiteboard/practices/{sessionId}/progress` | 白板端 |
+| 课堂实时通信 | `/ws/v1/sessions/{sessionId}` | 白板端、学生端 |
 
-## 10. 当前验证基线
+## 11. 验证基线
 
-最近一次完整验证结果：
+最近一次真后端联调验证（2026-06-08，真实栈 + 真 Gemini）：
+
+| 范围 | 命令/动作 | 结果 |
+| --- | --- | --- |
+| 后端 | `python scripts\test_classroom_flow.py` | CLASSROOM E2E PASS（`grader=gemini`，10 分 / 正确率 100%，含推送→学生提交→AI 批→看板→人工改判→讲解） |
+| 后端 | `python scripts\test_homework_flow.py` | E2E PASS（发布→学生提交→Gemini 批 reviewed→教师看提交→学生结果） |
+| 教师端 | `npm run build` | 通过（含 `HomeworkLive.jsx` 真后端作业控制台） |
+| 白板端 | `npm run build` | 通过（默认视图 `?view=LIVE` = `LiveCloudView` 真后端） |
+| 学生端 | `flutter analyze` | 通过，0 error / 0 warning |
+| 学生端 | `flutter build web --no-tree-shake-icons` | 通过（含 `live_classroom_page` / `live_homework_page`，Wasm dry-run 亦通过） |
+
+环境：Flutter 3.41.9 / Dart 3.11.5；`backend/.env` 配置真实 Gemini key（否则自动回退 MockGrader）；Postgres 已在 `:5432`；DB 已 `python -m app.seed`。
+
+历史完整验证结果：
 
 | 范围 | 命令/动作 | 结果 |
 | --- | --- | --- |
@@ -508,59 +534,105 @@ npm run convert
 | 学生端 | `flutter build apk --release` | 通过 |
 | 白板端 | `npm run build` | 通过，有大包体积警告和非 module script 提示 |
 
-已知环境风险：
+环境风险索引：
 
-- C 盘剩余空间过低会影响 Flutter 和 Pub 缓存。
-- JDK 25 会导致 Android Gradle/Kotlin 构建解析版本失败，使用 JDK 21。
-- 学生端 release 构建在中文路径下可能失败，必要时使用英文路径联接。
-- Docker Desktop 最终状态查询曾出现无响应；后端 E2E 已通过，但本地容器状态仍应在继续开发前确认。
+| 风险 | 说明 |
+| --- | --- |
+| C 盘空间 | 空间过低会影响 Flutter、Pub、Gradle 临时缓存 |
+| JDK 25 | Android Gradle/Kotlin 当前不兼容 JDK 25 版本解析 |
+| 中文路径 | 学生端 release 构建可能出现 `app.dill` 路径转码 |
+| Docker Desktop | Docker 服务启动不等于 Linux 引擎就绪 |
 
-## 11. 提交与文件策略
+## 12. 文件与文档策略
 
-### 11.1 文档策略
+| 项 | 规范 |
+| --- | --- |
+| 文档入口 | 只保留根 `README.md` |
+| 分散文档 | 不新增 `.md`、`.docx`、`.doc`、`.pdf` 作为仓库开发说明 |
+| 依赖目录 | 不提交 `node_modules/`、`.venv/`、`.dart_tool/` |
+| 构建产物 | 不提交 `build/`、`dist/`、`release/`、`output/` |
+| 本地文件 | 不提交日志、临时缓存、Codex worktree、本地 `.env` |
 
-- 根 `README.md` 是唯一长期文档。
-- 不再新增分散的 `.md`、`.docx`、`.doc`、`.pdf` 作为开发说明。
-- 需要说明接口、流程、测试方法时，优先更新本 README。
-- 需要解释代码局部复杂逻辑时，写在对应代码旁边的简短注释中。
-- 外部调研、方案稿、会议纪要等不进入仓库，改走产品/知识库/网盘。
-
-### 11.2 不提交内容
-
-- `node_modules/`
-- `.venv/`
-- `.dart_tool/`
-- `build/`
-- `dist/`
-- `release/`
-- `output/`
-- 运行日志、临时缓存、Codex worktree
-- 本地 `.env`
-
-### 11.3 提交前检查
+提交前检查：
 
 ```powershell
 git status --short
 git diff --check
 ```
 
-建议按影响范围提交，例如：
+## 13. 实时三闭环联调指南（真后端 + Gemini AI 批阅）
 
-```text
-Consolidate project documentation index
-Connect teacher homework flow to backend
-Implement student classroom session API
+本章是接手人做端到端联调的入口。三大闭环（课件、随堂练、作业）已对接真后端并以真后端为各端默认/主路径；旧 mock 原型态并存仅作设计参考。
+
+### 13.1 AI 批阅服务
+
+| 项 | 说明 |
+| --- | --- |
+| 可插拔批阅 | `backend/app/services/grading.py`，`GeminiGrader` + `MockGrader` 两种实现 |
+| 自动回退 | `backend/.env` 配 `gemini_api_key` 走真 Gemini；否则 `config.py` 的 `ai_grading_enabled=False`，自动回退 `MockGrader` |
+| 随堂练批阅 | `backend/app/services/ai_grading.py` 的 `grade_practice_submission`，识别手写图片 + 文字作答 |
+| 作业批阅 | `backend/app/services/homework_grading.py`，逐题批改并汇总总分 |
+| 媒体上传 | `POST /api/v1/student/media/upload`（multipart `file`，`purpose=practice_answer`），返回 `/storage/...` 路径，再写入提交 `mediaUrls` |
+
+`backend/.env` 关键项（参考 `backend/.env.example`）：
+
+```env
+GEMINI_API_KEY=               # 留空则用 MockGrader
+GEMINI_MODEL=gemini-3.5-flash
+GEMINI_THINKING_LEVEL=high
+GEMINI_MEDIA_RESOLUTION=media_resolution_high
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
 ```
 
-## 12. 后续开发优先级
+### 13.2 随堂练学生侧端点（补充 5.5/5.7）
 
-1. 建立三端统一 API client 与错误处理。
-2. 接通教师端登录、班级、题库、作业发布。
-3. 接通学生端登录、作业列表、作答提交、结果页、错题本。
-4. 接通课件保存、白板云空间、白板翻页推送。
-5. 接通课堂 WebSocket，让白板端和学生端共享课堂状态。
-6. 把白板端 `npm run build` 之外的自动化冒烟检查补起来。
-7. 给教师端和白板端做大包拆分，降低构建警告。
-8. 把学生端中文路径构建问题固化为脚本或 CI 英文工作目录。
-9. 增加后端 pytest 或基于 TestClient 的接口测试，降低只依赖 E2E 脚本的风险。
-10. 将大体积素材迁移到 Git LFS 或外部制品存储，只在仓库保留索引和稳定代码。
+| 方法 | 路径 | 说明 | 文件 |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/student/classroom/session` | 学生查询当前活跃课堂 | `backend/app/routers/student.py` |
+| `POST` | `/api/v1/student/classroom/practice/submit` | 提交随堂练作答并触发 AI 批阅，体 `{ practiceSessionId, answers, mediaUrls }` | `backend/app/routers/student.py` |
+| `POST` | `/api/v1/student/media/upload` | 上传手写/拍照图片 | `backend/app/routers/student.py` |
+
+### 13.3 三端真后端入口（联调直达）
+
+| 端 | 入口 | 真后端组件/文件 | API 客户端 | Token key |
+| --- | --- | --- | --- | --- |
+| 教师端 | 登录后侧栏「作业(真后端)」= `#/homework-live` | `src/pages/HomeworkLive.jsx`；课件上传走 `CoursewareEditor.jsx` | `src/lib/api.js`（`src/lib/auth.jsx` 复用） | `bubu:teacher-token` |
+| 白板端 | `?view=LIVE`（默认）课件云空间；`?view=LIVEP` 随堂练看板 | `src/components/LiveCloudView.jsx`、`src/components/LivePracticeBoard.jsx` | `src/services/whiteboardApi.js` | `bubu:wb-token` |
+| 学生端 | `?page=live` 随堂练；`?page=live-hw` 作业 | `lib/features/classroom/live_classroom_page.dart`、`lib/features/homework/live_homework_page.dart` | `lib/data/api/api_client.dart`、`lib/data/api/session_socket.dart` | 内存态（登录返回） |
+
+### 13.4 联调步骤（端到端）
+
+1. 起后端：按第 4 章起 Postgres、`python -m app.seed`、`uvicorn app.main:app --port 3000`。
+2. 后端冒烟：`python scripts\test_classroom_flow.py` 与 `python scripts\test_homework_flow.py`，应分别打印 `CLASSROOM E2E PASS` / `E2E PASS`。
+3. 课件闭环：教师端 `CoursewareEditor` 保存课件 → 白板端 `?view=LIVE` 教师登录 → 云空间列表打开课件放映；翻页经 WS `page_changed` 同步到学生端。
+4. 随堂练闭环：白板端 `?view=LIVEP` 推送随堂练 → 学生端 `?page=live` 作答提交（手写图 → `/media/upload` → AI 识别）→ 后端 AI 批阅 → 白板看板经 WS `practice_submission_graded` 实时刷新 → 教师可 `review` 改判、`lecture` 进入讲解。
+5. 作业闭环：教师端 `#/homework-live` 选题→发布（自动为全班建作答）→ 学生端 `?page=live-hw` 作答提交 → AI 批阅；教师「AI 批阅全部」`reviews/batch-auto`、查看错因分析；学生查看批阅结果。
+
+启动地址（端口非固定，vite 被占用会自增；如需固定在各自 `vite.config.js` 配 `server.port`）：
+
+```powershell
+# 后端
+cd backend; uvicorn app.main:app --host 127.0.0.1 --port 3000
+# 教师端（web base 为 /bubu-prototype-design/）
+cd 教师端\teacher-app; npm run dev
+# 白板端
+cd 白板端\bubu_whiteboard; npm run dev
+# 学生端（真机/模拟器需指定后端 IP）
+cd 学生端\bubu_student; flutter run --dart-define=API_BASE=http://<本机IP>:3000
+```
+
+### 13.5 ⚠️ 需要人工验证 / 继续开发的前端（务必关注）
+
+以下均已通过编译与构建，但**尚未在浏览器/真机对真后端做完整点击联调**，接手人需逐项实测：
+
+| 端/项 | 现状 | 待验证 / 待开发 |
+| --- | --- | --- |
+| 学生端 `?page=live` 随堂练 | `flutter build web` 通过、`analyze` 0 错 | 真机/浏览器全流程：接收 `practice_push` 实时显示、手写 `capture→/media/upload→AI 识别`、提交后结果展示；`session_socket.dart` 重连/心跳在弱网下需实测 |
+| 学生端 `?page=live-hw` 作业 | 同上 | 选择/填空/手写各题型作答、提交、AI 批阅结果回显需真机点测 |
+| 教师端 `#/homework-live` | `npm run build` 通过、`listClasses` 路径已修 | 登录后选题/发布/提交看板/「AI 批阅全部」/错因分析需浏览器点测 |
+| 白板端 `?view=LIVE` / `?view=LIVEP` | `npm run build` 通过 | 课件放映+翻页 WS 广播、随堂练推送+实时看板+review/lecture 需浏览器点测；WS 房间键=课堂会话 id |
+| 学生端 `lib/data/student_backend_contract.dart` | 旧契约占位，路径缺 `/v1`（如 `/api/student/...`） | live 页实际用 `api_client.dart`（路径正确）；若后续复用该契约文件须先校正为 `/api/v1/...` |
+| 教师端原 `Homework.jsx` 等 | 仍为 mock 原型态 | 未接后端，真后端并行入口为 `HomeworkLive.jsx`；如需统一须迁移 |
+| 白板 `useWhiteboardRuntime.js` | mock 设计复刻态（有意保留） | 非未完成的真后端路径，默认入口已是 `LiveCloudView`；除非要让运行时态也接后端，否则无需改 |
+
+环境/联调风险：`config.py` 的 `cors_origins` 已含 `*`，跨端口可访问；`backend/.env` 不入库，接手人需自备 Gemini key 才能跑真 AI（否则为 MockGrader）。

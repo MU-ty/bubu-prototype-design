@@ -1,4 +1,6 @@
+import base64
 import json
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -9,7 +11,14 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.models.entities import Courseware, CoursewarePage, TeacherClassSubject, User
+from app.models.entities import (
+    Courseware,
+    CoursewareDistribution,
+    CoursewarePage,
+    StudentEnrollment,
+    TeacherClassSubject,
+    User,
+)
 from app.security import require_teacher
 
 router = APIRouter(prefix="/coursewares", tags=["coursewares"])
@@ -26,7 +35,82 @@ class SaveCoursewareBody(BaseModel):
     hasInteraction: bool = False
 
 
+IMAGE_EXT_BY_MIME = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/webp": "webp",
+    "image/svg+xml": "svg",
+    "image/gif": "gif",
+}
+
+
+def _decode_data_url(value: str) -> tuple[bytes, str]:
+    match = re.match(r"data:(?P<mime>[^;]+);base64,(?P<data>.+)", value, re.DOTALL)
+    if match:
+        return base64.b64decode(match.group("data")), match.group("mime")
+    return base64.b64decode(value), "image/png"
+
+
+def _looks_like_image_data(value) -> bool:
+    return isinstance(value, str) and (
+        value.startswith("data:image") or value.startswith(("iVBOR", "/9j/", "R0lGOD", "UklGR"))
+    )
+
+
+def _store_page_image(courseware_id, page_no: int, value: str) -> str:
+    raw, mime = _decode_data_url(value)
+    ext = IMAGE_EXT_BY_MIME.get(mime, "png")
+    folder = Path(settings.storage_dir) / "coursewares" / str(courseware_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    fname = f"page-{page_no}.{ext}"
+    (folder / fname).write_bytes(raw)
+    return f"/storage/coursewares/{courseware_id}/{fname}"
+
+
+def _persist_pages(courseware_id, pages: list[dict]) -> list[dict]:
+    """Store inline page images to disk; return cleaned page dicts (no base64)."""
+    cleaned: list[dict] = []
+    for idx, page in enumerate(pages, start=1):
+        image_url = page.get("imageUrl") if not _looks_like_image_data(page.get("imageUrl")) else None
+        candidate = page.get("imageDataUrl")
+        if not _looks_like_image_data(candidate) and _looks_like_image_data(page.get("imageUrl")):
+            candidate = page.get("imageUrl")
+        if _looks_like_image_data(candidate):
+            try:
+                image_url = _store_page_image(courseware_id, idx, candidate)
+            except Exception:
+                pass
+        cleaned.append({
+            "pageNo": idx,
+            "title": page.get("title"),
+            "imageUrl": image_url,
+            "width": page.get("width"),
+            "height": page.get("height"),
+            "elements": page.get("elements") or [],
+            "interaction": page.get("interaction"),
+        })
+    return cleaned
+
+
+def _pages_out(cw: Courseware) -> list[dict]:
+    rows = sorted(cw.pages, key=lambda x: x.page_no)
+    if rows:
+        return [{
+            "pageNo": p.page_no,
+            "title": p.title,
+            "imageUrl": p.image_url,
+            "width": p.width,
+            "height": p.height,
+            "elements": p.elements_json or [],
+            "interaction": p.interaction_json,
+        } for p in rows]
+    return (cw.deck_json or {}).get("pages", []) if cw.deck_json else []
+
+
 def _item(c: Courseware) -> dict:
+    pages = sorted(c.pages, key=lambda x: x.page_no) if c.pages else []
+    thumb = next((p.image_url for p in pages if p.image_url), None)
     return {
         "id": str(c.id),
         "title": c.title,
@@ -39,6 +123,7 @@ def _item(c: Courseware) -> dict:
         "updatedAt": c.updated_at.isoformat() if c.updated_at else "",
         "hasInteraction": c.has_interaction,
         "syncStatus": c.sync_status,
+        "thumbnailUrl": thumb,
     }
 
 
@@ -70,20 +155,24 @@ def save_courseware(body: SaveCoursewareBody, user: User = Depends(require_teach
         textbook=body.textbook,
         lesson=body.lesson,
         page_count=len(body.pages),
-        deck_json={"pages": body.pages},
-        has_interaction=body.hasInteraction,
         sync_status="synced",
     )
     db.add(cw)
     db.flush()
-    for idx, page in enumerate(body.pages, start=1):
+    cleaned = _persist_pages(cw.id, body.pages)
+    cw.deck_json = {"pages": cleaned}
+    cw.has_interaction = body.hasInteraction or any(p.get("interaction") for p in cleaned)
+    for p in cleaned:
         db.add(
             CoursewarePage(
                 courseware_id=cw.id,
-                page_no=idx,
-                title=page.get("title"),
-                elements_json=page.get("elements"),
-                interaction_json=page.get("interaction"),
+                page_no=p["pageNo"],
+                title=p["title"],
+                image_url=p["imageUrl"],
+                width=p["width"],
+                height=p["height"],
+                elements_json=p["elements"],
+                interaction_json=p["interaction"],
             )
         )
     db.commit()
@@ -96,15 +185,7 @@ def get_courseware(courseware_id: uuid.UUID, user: User = Depends(require_teache
     cw = db.query(Courseware).filter(Courseware.id == courseware_id, Courseware.teacher_id == user.id).first()
     if not cw:
         raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "课件不存在"})
-    pages = []
-    for p in sorted(cw.pages, key=lambda x: x.page_no):
-        pages.append({
-            "pageNo": p.page_no,
-            "title": p.title,
-            "elements": p.elements_json or [],
-            "interaction": p.interaction_json,
-        })
-    return {**_item(cw), "pages": pages, "deck": cw.deck_json}
+    return {**_item(cw), "pages": _pages_out(cw), "deck": cw.deck_json}
 
 
 @router.patch("/{courseware_id}")
@@ -125,19 +206,23 @@ def update_courseware(
     if body.classId:
         cw.class_id = uuid.UUID(body.classId)
     cw.page_count = len(body.pages)
-    cw.deck_json = {"pages": body.pages}
-    cw.has_interaction = body.hasInteraction
     cw.sync_status = "synced"
     cw.updated_at = datetime.now(timezone.utc)
     db.query(CoursewarePage).filter(CoursewarePage.courseware_id == cw.id).delete()
-    for idx, page in enumerate(body.pages, start=1):
+    cleaned = _persist_pages(cw.id, body.pages)
+    cw.deck_json = {"pages": cleaned}
+    cw.has_interaction = body.hasInteraction or any(p.get("interaction") for p in cleaned)
+    for p in cleaned:
         db.add(
             CoursewarePage(
                 courseware_id=cw.id,
-                page_no=idx,
-                title=page.get("title"),
-                elements_json=page.get("elements"),
-                interaction_json=page.get("interaction"),
+                page_no=p["pageNo"],
+                title=p["title"],
+                image_url=p["imageUrl"],
+                width=p["width"],
+                height=p["height"],
+                elements_json=p["elements"],
+                interaction_json=p["interaction"],
             )
         )
     db.commit()
@@ -182,3 +267,48 @@ async def import_upload(
         "status": "done",
         "pageCount": 1,
     }
+
+
+class DistributeBody(BaseModel):
+    classId: str | None = None
+    studentIds: list[str] | None = None
+    source: str = "teacher_app"
+
+
+@router.post("/{courseware_id}/distribute")
+def distribute_courseware(
+    courseware_id: uuid.UUID,
+    body: DistributeBody,
+    user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    cw = db.query(Courseware).filter(Courseware.id == courseware_id, Courseware.teacher_id == user.id).first()
+    if not cw:
+        raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "课件不存在"})
+    target_count = 0
+    class_id = uuid.UUID(body.classId) if body.classId else cw.class_id
+    if body.studentIds:
+        for sid in body.studentIds:
+            db.add(
+                CoursewareDistribution(
+                    courseware_id=cw.id,
+                    student_id=uuid.UUID(sid),
+                    distributed_by=user.id,
+                    source=body.source,
+                )
+            )
+            target_count += 1
+    elif class_id:
+        db.add(
+            CoursewareDistribution(
+                courseware_id=cw.id,
+                class_id=class_id,
+                distributed_by=user.id,
+                source=body.source,
+            )
+        )
+        target_count = db.query(StudentEnrollment).filter(StudentEnrollment.class_id == class_id).count()
+    else:
+        raise HTTPException(400, detail={"code": "NO_TARGET", "message": "请指定班级或学生"})
+    db.commit()
+    return {"distributed": True, "coursewareId": str(cw.id), "targetCount": target_count}

@@ -17,6 +17,8 @@ import 'features/homework/wrong_book_similar_page.dart';
 import 'features/homework/result_page.dart';
 import 'features/classroom/classroom_quiz_page.dart';
 import 'features/classroom/lecture_page.dart';
+import 'features/classroom/live_classroom_page.dart';
+import 'features/homework/live_homework_page.dart';
 import 'features/courseware/courseware_page.dart';
 import 'features/textbook/textbook_shelf_page.dart';
 import 'features/textbook/textbook_reader_page.dart';
@@ -158,6 +160,10 @@ class BubuStudentApp extends StatelessWidget {
         return ResultPage(homework: LearningStore.instance.homeworks.first);
       case 'classroom':
         return const ClassroomQuizPage();
+      case 'live':
+        return const LiveClassroomPage();
+      case 'live-hw':
+        return const LiveHomeworkPage();
       case 'lecture':
         return LecturePage(
           questions: MockQuiz.classroomQuizQuestions,

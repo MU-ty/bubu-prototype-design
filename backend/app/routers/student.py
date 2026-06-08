@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
@@ -12,13 +12,19 @@ from app.models.entities import (
     Homework,
     HomeworkQuestion,
     HomeworkSubmission,
+    MediaAsset,
+    PracticeSession,
+    PracticeSubmission,
     StudentEnrollment,
     SubmissionAnswer,
     User,
     WrongBookItem,
 )
 from app.security import require_student
+from app.services.ai_grading import grade_practice_submission
 from app.services.homework_grading import auto_grade_submission
+from app.services.storage import ext_for_mime, save_bytes
+from app.ws.manager import ws_manager
 
 router = APIRouter(prefix="/student", tags=["student"])
 
@@ -384,7 +390,35 @@ def wrong_book(user: User = Depends(require_student), db: Session = Depends(get_
 
 class PracticeSubmitBody(BaseModel):
     practiceSessionId: str
-    answers: dict
+    answers: dict | None = None
+    mediaUrls: list[str] | None = None
+
+
+@router.post("/media/upload")
+async def upload_media(
+    file: UploadFile = File(...),
+    purpose: str = "practice_answer",
+    user: User = Depends(require_student),
+    db: Session = Depends(get_db),
+):
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(400, detail={"code": "EMPTY_FILE", "message": "空文件"})
+    if len(raw) > 12 * 1024 * 1024:
+        raise HTTPException(413, detail={"code": "TOO_LARGE", "message": "图片过大(>12MB)"})
+    ext = ext_for_mime(file.content_type)
+    url = save_bytes(raw, f"submissions/{user.id}", ext)
+    asset = MediaAsset(
+        owner_id=user.id,
+        purpose=purpose,
+        file_path=url,
+        url=url,
+        mime_type=file.content_type,
+        size_bytes=len(raw),
+    )
+    db.add(asset)
+    db.commit()
+    return {"url": url, "mediaUrl": url, "mime": file.content_type, "size": len(raw)}
 
 
 @router.get("/classroom/session")
@@ -409,9 +443,7 @@ def classroom_session(user: User = Depends(require_student), db: Session = Depen
 
 
 @router.post("/classroom/practice/submit")
-def submit_practice(body: PracticeSubmitBody, user: User = Depends(require_student), db: Session = Depends(get_db)):
-    from app.models.entities import PracticeSession, PracticeSubmission
-
+async def submit_practice(body: PracticeSubmitBody, user: User = Depends(require_student), db: Session = Depends(get_db)):
     ps_id = uuid.UUID(body.practiceSessionId)
     practice = db.query(PracticeSession).filter(PracticeSession.id == ps_id).first()
     if not practice:
@@ -424,7 +456,37 @@ def submit_practice(body: PracticeSubmitBody, user: User = Depends(require_stude
     if not sub:
         sub = PracticeSubmission(practice_session_id=ps_id, student_id=user.id)
         db.add(sub)
-    sub.answers_json = body.answers
-    sub.status = "submitted"
+    sub.answers_json = body.answers or {}
+    sub.media_urls = body.mediaUrls or []
+    sub.status = "grading"
+    db.flush()
+
+    # AI 批阅（识别手写图片 + 文字作答）
+    result = grade_practice_submission(practice, sub)
     db.commit()
-    return {"ok": True}
+    db.refresh(sub)
+
+    # 通知白板端：该学生作答已批阅，可实时展示
+    try:
+        await ws_manager.broadcast(str(practice.class_session_id), {
+            "type": "practice_submission_graded",
+            "practiceSessionId": str(practice.id),
+            "studentId": str(user.id),
+            "studentName": user.name,
+            "score": sub.score,
+            "isCorrect": sub.is_correct,
+            "errorTags": sub.error_tags or [],
+        })
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "submissionId": str(sub.id),
+        "score": sub.score,
+        "maxScore": result.max_score,
+        "isCorrect": sub.is_correct,
+        "errorTags": sub.error_tags or [],
+        "feedback": sub.ai_feedback,
+        "grader": result.grader,
+    }

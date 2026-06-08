@@ -51,13 +51,42 @@ def main():
 
     student = req("POST", "/auth/login", {"account": "stu001", "password": "bubu123", "deviceType": "student"})
     s_token = student["accessToken"]
+    s_me = req("GET", "/student/me", token=s_token)
+    student_id = s_me.get("id")
     classroom = req("GET", "/student/classroom/session", token=s_token)
     assert classroom.get("active"), "student should see active classroom"
     print(f"Student classroom session: {classroom.get('sessionId')}")
 
+    # 学生作答提交 -> AI/Mock 批阅
+    submit = req("POST", "/student/classroom/practice/submit", {
+        "practiceSessionId": practice_id,
+        "answers": {"1": "2"},
+        "mediaUrls": [],
+    }, token=s_token)
+    assert submit.get("ok"), "practice submit failed"
+    print(f"Student practice submit OK: score={submit.get('score')} grader={submit.get('grader')}")
+
+    # 教师看板进度应包含该学生作答
     progress = req("GET", f"/practices/{practice_id}/progress", token=t_token, base=WB)
     assert progress["sessionId"] == practice_id
-    print("Practice progress OK")
+    assert progress.get("submitted", 0) >= 1, "progress should reflect 1 submission"
+    subs = progress.get("submissions", [])
+    assert any(x.get("studentId") == student_id for x in subs), "submission not in progress"
+    print(f"Practice progress OK: submitted={progress['submitted']} graded={progress.get('graded')} correctRate={progress.get('correctRate')}")
+
+    # 教师人工评阅（改判正确）
+    review = req("POST", f"/practices/{practice_id}/review", {
+        "studentId": student_id, "isCorrect": True,
+    }, token=t_token, base=WB)
+    assert review.get("ok"), "review failed"
+    print(f"Teacher review OK: isCorrect={review.get('isCorrect')}")
+
+    # 教师进入讲解阶段（带典型案例）
+    lecture = req("POST", f"/practices/{practice_id}/lecture", {
+        "studentId": student_id, "phase": "explaining",
+    }, token=t_token, base=WB)
+    assert lecture.get("ok"), "lecture failed"
+    print(f"Teacher lecture OK: phase={lecture.get('phase')}")
     print("CLASSROOM E2E PASS")
 
 

@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, Search, HelpCircle } from 'lucide-react'
+import { Bell, ChevronDown, Search, HelpCircle, LogOut } from 'lucide-react'
+import { useAuth } from '../lib/auth.jsx'
 
 const titleMap = {
   '/home': { code: 'T01', name: '教师工作台首页' },
@@ -22,6 +23,7 @@ export default function TopBar() {
   const location = useLocation()
   const navigate = useNavigate()
   const info = titleMap[location.pathname] || { code: '', name: '' }
+  const { user, logout } = useAuth()
 
   return (
     <header className="h-16 bg-white border-b border-slate-100 flex items-center px-6 shrink-0 relative">
@@ -52,10 +54,12 @@ export default function TopBar() {
         </button>
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/home')}>
           <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-300 to-pink-400 flex items-center justify-center text-white text-sm font-semibold">
-            张
+            {(user?.name || '老师').slice(0, 1)}
           </div>
-          <span className="text-sm text-slate-700">张老师</span>
-          <ChevronDown className="w-4 h-4 text-slate-400" />
+          <span className="text-sm text-slate-700">{user?.name || '老师'}</span>
+          <button onClick={(e) => { e.stopPropagation(); logout() }} title="退出登录" className="ml-1 w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 hover:text-rose-500">
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </header>

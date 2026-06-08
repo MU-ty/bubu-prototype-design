@@ -15,10 +15,24 @@ import BallScenario from './components/BallScenario.jsx'
 import InteractionPlaceholder from './components/InteractionPlaceholder.jsx'
 import W01View from './components/W01View.jsx'
 import WhiteboardRuntimeContainer from './runtime/WhiteboardRuntimeContainer.jsx'
+import LiveCloudView from './components/LiveCloudView.jsx'
+import LivePracticeBoard from './components/LivePracticeBoard.jsx'
 
 // 复刻态切换器（dev 导航）：每个锚点图对应一个静态视图，?view= 直达。
 // 交互/动效/功能由 Codex 接手；此处仅做像素级静态复刻。
 const VIEWS = [
+  {
+    id: 'LIVE',
+    label: 'W·云空间(真后端)',
+    stage: 'B · 条形',
+    render: () => <LiveCloudView />,
+  },
+  {
+    id: 'LIVEP',
+    label: 'W·随堂练看板(真后端)',
+    stage: 'B · 条形',
+    render: () => <LivePracticeBoard />,
+  },
   {
     id: 'B00',
     label: 'W00B00 边栏本体',

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  Home, BookOpen, ClipboardList,
+  Home, BookOpen, ClipboardList, ClipboardCheck,
   BarChart3, Settings, BookMarked,
   ChevronDown, ChevronRight, Grid3x3, Filter, Network
 } from 'lucide-react'
@@ -10,6 +10,7 @@ const items = [
   { to: '/home', icon: Home, label: '首页' },
   { to: '/courseware', icon: BookOpen, label: '我的课件' },
   { to: '/homework', icon: ClipboardList, label: '作业' },
+  { to: '/homework-live', icon: ClipboardCheck, label: '作业(真后端)' },
   { to: '/analytics', icon: BarChart3, label: '学情查看' },
   { to: '/knowledge-graph', icon: Network, label: '知识图谱' }
 ]

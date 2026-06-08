@@ -63,6 +63,10 @@ def cloud_resources(
     if q:
         query = query.filter(Courseware.title.ilike(f"%{q}%"))
     items = query.order_by(Courseware.updated_at.desc()).limit(50).all()
+    def _thumb(c: Courseware) -> str | None:
+        pages = sorted(c.pages, key=lambda x: x.page_no)
+        return next((p.image_url for p in pages if p.image_url), None)
+
     return {
         "items": [
             {
@@ -74,6 +78,10 @@ def cloud_resources(
                 "pageCount": c.page_count,
                 "hasInteraction": c.has_interaction,
                 "ownerTeacherId": str(c.teacher_id),
+                "thumbnailUrl": _thumb(c),
+                "subject": c.subject or "",
+                "grade": c.grade or "",
+                "updatedAt": c.updated_at.isoformat() if c.updated_at else "",
             }
             for c in items
         ]
@@ -139,11 +147,27 @@ def get_courseware(courseware_id: uuid.UUID, user: User = Depends(require_teache
     cw = db.query(Courseware).filter(Courseware.id == courseware_id).first()
     if not cw:
         raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "课件不存在"})
+    rows = sorted(cw.pages, key=lambda x: x.page_no)
+    if rows:
+        pages = [{
+            "pageNo": p.page_no,
+            "title": p.title,
+            "imageUrl": p.image_url,
+            "width": p.width,
+            "height": p.height,
+            "elements": p.elements_json or [],
+            "interaction": p.interaction_json,
+        } for p in rows]
+    else:
+        pages = cw.deck_json.get("pages", []) if cw.deck_json else []
     return {
         "id": str(cw.id),
         "title": cw.title,
         "pageCount": cw.page_count,
-        "pages": cw.deck_json.get("pages", []) if cw.deck_json else [],
+        "hasInteraction": cw.has_interaction,
+        "readonlySource": True,
+        "annotationPolicy": "annotations_saved_separately",
+        "pages": pages,
     }
 
 
@@ -222,18 +246,129 @@ async def push_practice(
     }
 
 
+def _media_full_urls(urls: list | None) -> list:
+    return [u for u in (urls or [])]
+
+
 @router.get("/practices/{session_id}/progress")
 def practice_progress(session_id: uuid.UUID, user: User = Depends(require_teacher), db: Session = Depends(get_db)):
     practice = db.query(PracticeSession).filter(PracticeSession.id == session_id).first()
     if not practice:
         raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "练习不存在"})
     subs = db.query(PracticeSubmission).filter(PracticeSubmission.practice_session_id == practice.id).all()
+    names: dict = {}
+    sids = [s.student_id for s in subs]
+    if sids:
+        for u in db.query(User).filter(User.id.in_(sids)).all():
+            names[u.id] = u.name
+    graded = 0
+    correct = 0
+    submissions = []
+    for s in subs:
+        if s.status in ("auto_graded", "reviewed"):
+            graded += 1
+        if s.is_correct:
+            correct += 1
+        submissions.append({
+            "studentId": str(s.student_id),
+            "studentName": names.get(s.student_id, ""),
+            "score": s.score,
+            "isCorrect": s.is_correct,
+            "status": s.status,
+            "reviewStatus": s.review_status,
+            "errorTags": s.error_tags or [],
+            "feedback": s.ai_feedback,
+            "confidence": s.ai_confidence,
+            "mediaUrls": _media_full_urls(s.media_urls),
+            "submittedAt": s.submitted_at.isoformat() if s.submitted_at else None,
+        })
+    target_ids = practice.target_student_ids or []
+    target_count = len(target_ids) if (practice.target_mode != "all" and target_ids) else len(subs)
     return {
         "sessionId": str(practice.id),
         "status": practice.status,
+        "targetMode": practice.target_mode,
+        "targetCount": target_count,
         "submitted": len(subs),
-        "submissions": [
-            {"studentId": str(s.student_id), "score": s.score, "status": s.status}
-            for s in subs
-        ],
+        "graded": graded,
+        "correct": correct,
+        "correctRate": round(correct / graded * 100) if graded else 0,
+        "submissions": submissions,
     }
+
+
+class ReviewBody(BaseModel):
+    studentId: str
+    isCorrect: bool | None = None
+    score: float | None = None
+
+
+@router.post("/practices/{session_id}/review")
+def practice_review(
+    session_id: uuid.UUID,
+    body: ReviewBody,
+    user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    sub = (
+        db.query(PracticeSubmission)
+        .filter(
+            PracticeSubmission.practice_session_id == session_id,
+            PracticeSubmission.student_id == uuid.UUID(body.studentId),
+        )
+        .first()
+    )
+    if not sub:
+        raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "未找到该学生作答"})
+    if body.score is not None:
+        sub.score = body.score
+    if body.isCorrect is not None:
+        sub.is_correct = body.isCorrect
+    sub.review_status = "manual"
+    sub.status = "reviewed"
+    db.commit()
+    return {"ok": True, "studentId": body.studentId, "score": sub.score, "isCorrect": sub.is_correct}
+
+
+class LectureBody(BaseModel):
+    studentId: str | None = None
+    phase: str = "explaining"
+
+
+@router.post("/practices/{session_id}/lecture")
+async def practice_lecture(
+    session_id: uuid.UUID,
+    body: LectureBody,
+    user: User = Depends(require_teacher),
+    db: Session = Depends(get_db),
+):
+    practice = db.query(PracticeSession).filter(PracticeSession.id == session_id).first()
+    if not practice:
+        raise HTTPException(404, detail={"code": "NOT_FOUND", "message": "练习不存在"})
+    practice.status = body.phase
+    db.commit()
+    payload = {
+        "type": "practice_lecture",
+        "practiceSessionId": str(practice.id),
+        "phase": body.phase,
+    }
+    if body.studentId:
+        sub = (
+            db.query(PracticeSubmission)
+            .filter(
+                PracticeSubmission.practice_session_id == practice.id,
+                PracticeSubmission.student_id == uuid.UUID(body.studentId),
+            )
+            .first()
+        )
+        if sub:
+            payload["case"] = {
+                "studentId": body.studentId,
+                "score": sub.score,
+                "isCorrect": sub.is_correct,
+                "errorTags": sub.error_tags or [],
+                "feedback": sub.ai_feedback,
+                "mediaUrls": sub.media_urls or [],
+            }
+    await ws_manager.broadcast(str(practice.class_session_id), payload)
+    return {"ok": True, "phase": body.phase}

@@ -1,7 +1,11 @@
 import re
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
+
+from app.services.ai_grading import grade_homework_answer
+from app.services.grading import get_grader
 
 from app.models.entities import (
     Homework,
@@ -44,46 +48,61 @@ def grade_answer(question: Question, answer_text: str | None) -> tuple[bool | No
     return None, 0, "pending"
 
 
+def _is_objective(qtype: str | None) -> bool:
+    return (qtype or "") in ("选择题", "判断题", "填空题")
+
+
 def auto_grade_submission(db: Session, submission: HomeworkSubmission) -> HomeworkSubmission:
+    """Grade a homework submission: objective by rule, subjective by AI (no answer)."""
     hw = submission.homework
     answers = {a.question_no: a for a in submission.answers}
     total = 0.0
-    needs_review = False
+    grader = None
 
     for hq in hw.questions:
         ans = answers.get(hq.number)
         if not ans:
             continue
-        is_correct, score, status = grade_answer(hq.question, ans.answer_text)
-        ans.is_correct = is_correct
-        ans.score = score
-        ans.status = status
-        if status == "pending":
-            needs_review = True
+        q = hq.question
+        max_score = float(hq.score if hq.score is not None else (q.score if q and q.score else 0) or 0)
+
+        if _is_objective(q.type if q else ""):
+            is_correct, _score, _status = grade_answer(q, ans.answer_text)
+            ans.is_correct = is_correct
+            ans.score = max_score if is_correct else 0.0
+            ans.status = "auto_graded"
+            ans.feedback = None if is_correct else "答案与标准答案不一致"
+            ans.graded_at = datetime.now(timezone.utc)
         else:
-            total += score
-            if is_correct is False and hq.question_id:
-                exists = (
-                    db.query(WrongBookItem)
-                    .filter(
-                        WrongBookItem.student_id == submission.student_id,
-                        WrongBookItem.question_id == hq.question_id,
-                        WrongBookItem.homework_id == hw.id,
-                    )
-                    .first()
+            if grader is None:
+                grader = get_grader()
+            grade_homework_answer(q, ans, max_score, grader=grader)
+
+        total += float(ans.score or 0)
+
+        if ans.is_correct is False and hq.question_id:
+            exists = (
+                db.query(WrongBookItem)
+                .filter(
+                    WrongBookItem.student_id == submission.student_id,
+                    WrongBookItem.question_id == hq.question_id,
+                    WrongBookItem.homework_id == hw.id,
                 )
-                if not exists:
-                    db.add(
-                        WrongBookItem(
-                            student_id=submission.student_id,
-                            question_id=hq.question_id,
-                            homework_id=hw.id,
-                            source="homework",
-                        )
+                .first()
+            )
+            if not exists:
+                db.add(
+                    WrongBookItem(
+                        student_id=submission.student_id,
+                        question_id=hq.question_id,
+                        homework_id=hw.id,
+                        source="homework",
                     )
+                )
 
     submission.total_score = total
-    submission.status = "needs_review" if needs_review else "reviewed"
+    submission.status = "reviewed"
+    submission.reviewed_at = datetime.now(timezone.utc)
     return submission
 
 

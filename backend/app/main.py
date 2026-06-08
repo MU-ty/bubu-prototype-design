@@ -15,6 +15,12 @@ from app.ws.routes import router as ws_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    try:
+        from app.db_migrate import run_additive_migrations
+
+        run_additive_migrations()
+    except Exception as exc:  # pragma: no cover - dev convenience
+        print(f"[startup] additive migration skipped: {exc!r}")
     storage = Path(settings.storage_dir)
     storage.mkdir(parents=True, exist_ok=True)
     yield

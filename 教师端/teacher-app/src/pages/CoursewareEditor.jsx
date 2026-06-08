@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatSize, pickAndParse, readImportedDeck } from '../lib/importEngine'
+import { api } from '../lib/api.js'
 import PptxSlideRenderer from '../lib/pptxRender/PptxSlideRenderer.jsx'
 import ChapterTree, { inChapter } from '../components/ChapterTree.jsx'
 import { chapterTree, questions as bankQuestions, diffStyle, TEXTBOOK } from '../data/questionBank.js'
@@ -411,6 +412,23 @@ function bootEditor() {
   return { slides: [makeBlankSlide()], deckName: '未命名空白课件' }
 }
 
+async function slideImageToDataUrl(src) {
+  if (!src || typeof src !== 'string') return undefined
+  if (src.startsWith('data:')) return src
+  try {
+    const resp = await fetch(src)
+    const blob = await resp.blob()
+    return await new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : undefined)
+      reader.onerror = () => resolve(undefined)
+      reader.readAsDataURL(blob)
+    })
+  } catch {
+    return undefined
+  }
+}
+
 const toolbar = [
   { key: 'select', icon: MousePointer2, label: '选择' },
   { key: 'image', icon: ImageIcon, label: '图片' },
@@ -473,6 +491,8 @@ export default function CoursewareEditor() {
   const [previewIndex, setPreviewIndex] = useState(0)
   const [quizSession, setQuizSession] = useState(null)
   const [importProgress, setImportProgress] = useState(null)
+  const [coursewareId, setCoursewareId] = useState(null)
+  const [uploading, setUploading] = useState(false)
   const canvasRef = useRef(null)
   const interactionDragRef = useRef(null)
   const saveTimer = useRef(null)
@@ -1199,7 +1219,7 @@ export default function CoursewareEditor() {
     showToast('已打开全课件预览')
   }
 
-  const sendToBoard = () => {
+  const sendToBoard = async () => {
     try {
       localStorage.setItem('bubu-teacher-courseware-preview', JSON.stringify({
         slide: activeIndex + 1,
@@ -1208,7 +1228,40 @@ export default function CoursewareEditor() {
         updatedAt: Date.now()
       }))
     } catch {}
-    showToast('已保存到本地草稿，并上传云端后发送到白板')
+    if (uploading) return
+    setUploading(true)
+    setSaveState('上传中…')
+    try {
+      const pages = await Promise.all(slides.map(async (slide, idx) => ({
+        title: slide.name || `第 ${idx + 1} 页`,
+        imageDataUrl: await slideImageToDataUrl(slide.bgImage),
+        width: slide.pptxSize?.width,
+        height: slide.pptxSize?.height,
+        elements: slide.pptxElements || [],
+        interaction: (slide.layers && slide.layers.length)
+          ? { layers: slide.layers, binds: slide.binds || [] }
+          : null,
+      })))
+      const payload = {
+        title: currentDeckName || '未命名课件',
+        subject: '数学',
+        grade: '五年级',
+        textbook: '人教版五年级上册',
+        pages,
+        hasInteraction: slides.some((s) => (s.layers || []).length > 0),
+      }
+      const result = coursewareId
+        ? await api.updateCourseware(coursewareId, payload)
+        : await api.saveCourseware(payload)
+      if (result?.id) setCoursewareId(result.id)
+      setSaveState('已上传云端')
+      showToast('已上传到云空间，白板端云空间可见并可播放')
+    } catch (err) {
+      setSaveState('上传失败')
+      showToast(err?.message || '上传失败：请确认已登录且后端在运行')
+    } finally {
+      setUploading(false)
+    }
   }
 
   return (
@@ -1245,8 +1298,8 @@ export default function CoursewareEditor() {
           <button onClick={openPreview} className="btn-ghost h-8 px-3">
             <Play className="w-3.5 h-3.5 text-brand-500" /> 预览
           </button>
-          <button onClick={sendToBoard} className="btn-primary h-8 px-3">
-            <Send className="w-3.5 h-3.5" /> 保存并上传
+          <button onClick={sendToBoard} disabled={uploading} className="btn-primary h-8 px-3 disabled:opacity-60">
+            <Send className="w-3.5 h-3.5" /> {uploading ? '上传中…' : '保存并上传'}
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { Upload, Ellipsis, Maximize2, Minimize2, List, MoveHorizontal, ChevronLeft, ChevronRight, LogOut, X, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { courseContext, slideContent } from '../data/whiteboardModel.js'
 import FloatingBall from './FloatingBall.jsx'
@@ -55,17 +55,19 @@ function CoursewareSlide({ thoughtShift = false }) {
 // chrome=false 用于悬浮球展开态（A01-A07）：隐藏底部工具栏与常驻小球，画布更干净。
 // blank=true 用于 W01 专注态：不渲染底层课件，避免课堂互动看板露出旧白板内容。
 // P1-A：底栏改为「导入新课件 + 更多(MOCK)」，新增「全屏放映」→ 全屏态(图一) 与非全屏(图三) 同源。
-export default function StagePlayer({ children, ballCollapsed = false, chrome = true, blank = false, thoughtShift = false, showBall = true, ballSlot = null, onCoursewareNext = null }) {
+export default function StagePlayer({ children, ballCollapsed = false, chrome = true, blank = false, thoughtShift = false, showBall = true, ballSlot = null, onCoursewareNext = null, externalDeck = null }) {
   const { subjectTag, breadcrumb, clock } = courseContext
   const [cwPage, setCwPage] = useState(getCoursewarePage())
   const [fullscreen, setFullscreen] = useState(false)
-  const [deck, setDeck] = useState(null) // 已导入课件 { name, pageCount, pages:[{dataUrl,w,h}] }
+  const [importedDeck, setImportedDeck] = useState(null) // 已导入课件 { name, pageCount, pages:[{dataUrl,w,h}] }
+  const deck = externalDeck ?? importedDeck
   const [pageIdx, setPageIdx] = useState(0)
   const [importPhase, setImportPhase] = useState('idle') // idle | working | done | error
   const [importPct, setImportPct] = useState(0)
   const [importMsg, setImportMsg] = useState('')
   const [importErr, setImportErr] = useState('')
   const fileRef = useRef(null)
+  useEffect(() => { setPageIdx(0) }, [externalDeck])
 
   // 真实导入：PDF 直接 pdf.js 渲染；Office 走 Node+LibreOffice 旁路服务转 PDF 再渲染。
   const pickFile = () => fileRef.current?.click()
@@ -82,7 +84,7 @@ export default function StagePlayer({ children, ballCollapsed = false, chrome = 
         onStage: (_stage, detail) => setImportMsg(detail || ''),
         onProgress: (i, t) => setImportPct(t ? Math.round((i / t) * 100) : 0),
       })
-      setDeck(result)
+      setImportedDeck(result)
       setPageIdx(0)
       setImportPhase('done')
     } catch (err) {
